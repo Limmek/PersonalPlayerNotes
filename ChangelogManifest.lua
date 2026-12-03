@@ -3,5 +3,4 @@
 -- changelog.txt, then commit the result.
 local personalPlayerNotes = ...
 
-PersonalPlayerNotes.Changelog = "Added raid warning-style messages and screen flashes with global and per-player settings.\
-Fixed an issue that prevented adding a new reason when None was selected."
+PersonalPlayerNotes.Changelog = "Updated the Retail interface version to 120107."
