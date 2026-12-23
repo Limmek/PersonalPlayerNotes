@@ -17,6 +17,7 @@ Keep private reminders about players you meet. Add an optional note or color-cod
 
 - **Remember players** — save a personal note, choose a reason, or use both; each is optional.
 - **See it at a glance** — your notes and color-coded reasons appear when you hover over a player.
+- **Check Group Finder players** — see saved notes for identified applicants, group leaders, and members while browsing supported Group Finder tooltips across all supported WoW clients.
 - **Organize your list** — create your own reasons, such as "Met in a dungeon", "Helpful player", "Crafter", or "Alchemy".
 - **Add an icon** — pick an icon for a reason or an individual player from a searchable picker, shown next to it in the tooltip; you can also add your own icon image files, which always appear first in the picker.
 - **Know when they are nearby** — show a message, play a sound, or flash the screen when you hover over a listed player.
@@ -63,6 +64,12 @@ Install through the [CurseForge App](https://www.curseforge.com/download/app) or
 | `/ppnm` or `/ppnminimap` | Toggle the minimap button |
 | `/ppndebug` | Toggle debug output |
 
+## Options
+
+The Options window (`/ppno`) groups settings into five tabs: **Minimap**, **Context Menu**, **Group Finder**, **Alert**, and **Custom Icons**. Existing settings and saved values are unchanged.
+
+Press **Esc** to close the addon's separate windows, including the icon picker.
+
 ## Minimap shortcuts
 
 The minimap button also responds directly to clicks (hover it in-game for the same list):
@@ -73,6 +80,16 @@ The minimap button also responds directly to clicks (hover it in-game for the sa
 | Right-click | Open the Blizzard AddOns options page |
 | Shift + Left-click | Manage reasons (categories) |
 | Ctrl + Left-click | Manage listed players |
+
+## Group Finder notes
+
+Group Finder notes are enabled by default. Use **Show Group Finder notes** in **Options > Group Finder** (`/ppno`) to turn them on or off on any supported client. Changes take effect without reloading; turning them off also hides an open notes panel.
+
+On Retail and Mists of Pandaria Classic, saved reasons and notes appear in the existing tooltip when you hover over a premade-group applicant or listing. This includes Mythic+ groups on Retail and raid groups where the client exposes them. A listing shows notes for its leader and any members whose names the client makes available. Applicants are checked individually, including members applying together.
+
+In the Vanilla-style browser used by Classic Era, TBC Anniversary, and WoW: Forever, notes appear in a separate panel below the Group Finder's group tooltip. It matches the original tooltip's width and scale, with a gold **Personal Player Notes** heading and separate reason and description rows. Multiple noted players have individual name blocks; empty fields are omitted. This leaves Blizzard's tooltip unchanged and keeps the normal right-hand position available for addons such as AOTC. Matching uses the player's name and realm, or first name and surname on Forever.
+
+All reported members are checked in both dungeon and raid groups, including positions after the first ten. Only players with an actual saved reason or description are shown: if four members of a twenty-player group have notes, only those four appear. A listed player with just the default reason and an empty description is omitted. Available Group Finder modes and readable member names depend on the client and game mode; missing or restricted names are skipped, not guessed. This does not reveal the identities of people waiting in automatic Dungeon Finder or Raid Finder queues, does not automatically reject anyone, and does not trigger the nearby-player sound or visual alerts.
 
 ## Player alerts
 

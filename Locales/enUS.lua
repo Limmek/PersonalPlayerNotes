@@ -72,6 +72,10 @@ L["PPN_SETTINGS_CONTEXT_MENU_CHAT"] = "Chat"
 L["PPN_SETTINGS_CONTEXT_MENU_CHAT_DESC"] =
     "Show the menu entry when right-clicking a player's name in a chat message, or in a channel/community/guild roster."
 
+L["PPN_SETTINGS_GROUP_FINDER"] = "Group Finder"
+L["PPN_SETTINGS_LFG_NOTES"] = "Show Group Finder notes"
+L["PPN_SETTINGS_LFG_NOTES_DESC"] = "Show saved reasons and notes in supported Group Finder tooltips."
+
 L["PPN_SETTINGS_ALERT"] = "Alert"
 L["PPN_SETTINGS_ALERT_DESC"] = "Alert when a listed player is found."
 L["PPN_SETTINGS_ALERT_ENABLED"] = "Enabled"

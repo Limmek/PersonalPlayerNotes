@@ -58,6 +58,10 @@ Run directly on `master`:
 
 Steps, in order: StyLua (**writes** formatting changes to the files), Luacheck, the three Lua test files, `Tools/validate-toc.lua`, the changelog manifest check, and a packager dry run (`-d`, nothing is uploaded; the zip lands in the gitignored `.release/`). It stops at the first failure and ends with `All local checks completed successfully.`. It refuses to run on any branch except `master`.
 
+Local test packages use `git describe --tags --long --always --abbrev=7`, for example `PersonalPlayerNotes-1.1.9-0-gc2465b4.zip`, without additional suffixes. The same version is written to every generated client TOC in the package directory and zip, so WoW can distinguish it from the published release. The source TOC keeps `@project-version@`; no commit, tag, or publishing action is needed to test changes to tracked files.
+
+When libraries are cached, the script first removes all previous package contents except `Libs`, then uses `-o` and `-e` to preserve those libraries while rebuilding the remaining package from current sources. This keeps deleted or renamed source files out of later test zips. Run `.\Tools\dev.ps1 -UpdateLibs` to force a fresh external checkout instead.
+
 Do not wrap it in `powershell -NoProfile -ExecutionPolicy Bypass -File ...`. On Windows with `core.autocrlf=true`, Git may list formatted files as modified although their content is unchanged; confirm with `git diff --stat`.
 
 ### Individual checks

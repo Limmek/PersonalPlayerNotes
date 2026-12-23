@@ -170,6 +170,7 @@ PersonalPlayerNotes.defaults = {
         icon = "Interface\\AddOns\\" .. personalPlayerNotes .. "\\Images\\icon.png",
         debug = false,
         minimap = { hide = false, minimapPos = 240 },
+        lfgNotes = true,
         -- Controls which right-click locations show the Add/Edit menu
         -- entry. Blizzard tags menus by the unit's *relationship* to the
         -- player, not by frame, so e.g. `party` also covers the Target/
@@ -403,7 +404,7 @@ PersonalPlayerNotes.options = {
                 name = L["PPN_SETTINGS_MINIMAP"],
                 order = 1,
                 type = "group",
-                inline = true,
+                inline = false,
                 args = {
                     minimapToggle = {
                         type = "toggle",
@@ -441,7 +442,7 @@ PersonalPlayerNotes.options = {
                 name = L["PPN_SETTINGS_CONTEXT_MENU"],
                 order = 2,
                 type = "group",
-                inline = true,
+                inline = false,
                 get = "GetContextMenu",
                 set = "SetContextMenu",
                 args = {
@@ -488,11 +489,28 @@ PersonalPlayerNotes.options = {
                     },
                 },
             },
+            lfgNotes = {
+                type = "group",
+                order = 2.5,
+                inline = false,
+                name = L["PPN_SETTINGS_GROUP_FINDER"],
+                args = {
+                    enabled = {
+                        type = "toggle",
+                        order = 1,
+                        width = "full",
+                        name = L["PPN_SETTINGS_LFG_NOTES"],
+                        desc = L["PPN_SETTINGS_LFG_NOTES_DESC"],
+                        get = "GetLFGNotes",
+                        set = "SetLFGNotes",
+                    },
+                },
+            },
             alert = {
                 name = L["PPN_SETTINGS_ALERT"],
                 order = 3,
                 type = "group",
-                inline = true,
+                inline = false,
                 width = 0.5,
                 get = "GetAlert",
                 set = "SetAlert",
@@ -721,7 +739,7 @@ PersonalPlayerNotes.options = {
                 name = L["PPN_SETTINGS_ICONS"],
                 order = 4,
                 type = "group",
-                inline = true,
+                inline = false,
                 width = 0.5,
                 args = {
                     description = {
@@ -1125,6 +1143,17 @@ end
 
 --#endregion
 
+function PersonalPlayerNotes:GetLFGNotes(info)
+    return self.db.profile.lfgNotes
+end
+
+function PersonalPlayerNotes:SetLFGNotes(info, value)
+    self.db.profile.lfgNotes = value
+    if not value and self.lfgNotesTooltip then
+        self.lfgNotesTooltip:Hide()
+    end
+end
+
 --#region Sound
 
 --[[
@@ -1501,6 +1530,9 @@ end
     Return listed player data by name and realm.
 ]]
 function PersonalPlayerNotes:GetListedPlayer(name, realm)
+    if self:IsSecretUnit(name) or self:IsSecretUnit(realm) then
+        return nil
+    end
     for index, value in pairs(self.db.profile.listedPlayers) do
         if tostring(name) == value.name and tostring(realm) == value.realm then
             return self.db.profile.listedPlayers[index]
@@ -1812,7 +1844,9 @@ end
     technique as Blizzard's HybridScrollFrame).
 ]]
 function PersonalPlayerNotes:OpenIconPicker(currentIcon, onSelect)
+    local escapeName = personalPlayerNotes .. "IconPicker"
     if self.iconPickerFrame then
+        _G[escapeName] = nil
         self.iconPickerFrame:Release()
         self.iconPickerFrame = nil
     end
@@ -1835,7 +1869,7 @@ function PersonalPlayerNotes:OpenIconPicker(currentIcon, onSelect)
     -- current selection.
     local topRow = 0
 
-    local picker = self:AceGUIDefaults()
+    local picker = self:AceGUIDefaults(escapeName)
     picker:SetTitle(L["PPN_ICON_PICKER_TITLE"])
     picker:SetWidth(400)
     picker:SetHeight(405)
@@ -1892,6 +1926,7 @@ function PersonalPlayerNotes:OpenIconPicker(currentIcon, onSelect)
                 selectedBorder:Hide()
             end
         end
+        _G[escapeName] = nil
         widget:Release()
     end)
     self.iconPickerFrame = picker

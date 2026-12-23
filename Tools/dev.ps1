@@ -279,14 +279,54 @@ Install a Subversion CLI (for example Slik Subversion) so the packager can fetch
         $env:PATH = "$SvnDir;$env:PATH"
     }
 
-    $LibStubMarker = Join-Path $RepoRoot '.release\PersonalPlayerNotes\Libs\LibStub\LibStub.lua'
-    $ReleaseArgs = @($ReleaseScript, '-d', '-p', '0', '-w', '0', '-a', '0', '-m', '.pkgmeta')
+    $GitVersion = git describe --tags --long --always --abbrev=7
+    if ($LASTEXITCODE -ne 0) {
+        throw 'Unable to determine the local development version.'
+    }
+    $DevVersion = $GitVersion
+    $PackageDir = Join-Path $ReleaseDir 'PersonalPlayerNotes'
+    $PackageFileName = "PersonalPlayerNotes-$DevVersion"
+    $PackageZip = Join-Path $ReleaseDir "$PackageFileName.zip"
+    $LibStubMarker = Join-Path $PackageDir 'Libs\LibStub\LibStub.lua'
+    $ReleaseArgs = @($ReleaseScript, '-d', '-p', '0', '-w', '0', '-a', '0', '-m', '.pkgmeta', '-n', $PackageFileName)
     if ((Test-Path -LiteralPath $LibStubMarker) -and -not $UpdateLibs) {
-        Write-Host 'Libs/ were already fetched by a previous run - skipping external checkout (use -UpdateLibs to force a re-fetch).'
-        $ReleaseArgs += '-e'
+        Write-Host 'Rebuilding package files while preserving cached libraries (use -UpdateLibs to force a re-fetch).'
+        Get-ChildItem -LiteralPath $PackageDir -Force |
+            Where-Object { $_.Name -ne 'Libs' } |
+            Remove-Item -Recurse -Force
+        $ReleaseArgs += @('-e', '-o')
     }
 
     Invoke-CheckedCommand -ToolPath $Bash -Arguments $ReleaseArgs
+
+    if (-not (Test-Path -LiteralPath $PackageZip -PathType Leaf)) {
+        throw "The packager did not create the expected development archive: $PackageZip"
+    }
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $Utf8 = New-Object System.Text.UTF8Encoding($false)
+    $Archive = [System.IO.Compression.ZipFile]::Open($PackageZip, [System.IO.Compression.ZipArchiveMode]::Update)
+    try {
+        foreach ($TocFile in Get-ChildItem -LiteralPath $PackageDir -Filter '*.toc' -File) {
+            $TocContent = [System.IO.File]::ReadAllText($TocFile.FullName)
+            $TocContent = [regex]::Replace($TocContent, '(?m)^## Version:[^\r\n]*', "## Version: $DevVersion")
+            $Entry = $Archive.GetEntry("PersonalPlayerNotes/$($TocFile.Name)")
+            if (-not $Entry) {
+                throw "Generated TOC is missing from the development package: $($TocFile.Name)"
+            }
+            $Writer = New-Object System.IO.StreamWriter($Entry.Open(), $Utf8)
+            try {
+                $Writer.BaseStream.SetLength(0)
+                $Writer.Write($TocContent)
+            } finally {
+                $Writer.Dispose()
+            }
+            [System.IO.File]::WriteAllText($TocFile.FullName, $TocContent, $Utf8)
+        }
+    } finally {
+        $Archive.Dispose()
+    }
+    Write-Host "Local development version: $DevVersion"
+    Write-Host "Local test package: $PackageZip"
 }
 
 Write-Host ''

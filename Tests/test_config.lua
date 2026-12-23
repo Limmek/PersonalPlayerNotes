@@ -37,6 +37,7 @@ do
     check("defaults.debug starts false", profile.debug, false)
     check("defaults.minimap.hide starts false", profile.minimap.hide, false)
     check("defaults.minimap.minimapPos starts at 240", profile.minimap.minimapPos, 240)
+    check("Group Finder notes are enabled by default", profile.lfgNotes, true)
     check("defaults.alert.delay starts at 10", profile.alert.delay, 10)
     check("defaults.alert.enabled starts true", profile.alert.enabled, true)
     check("defaults.alert.sessionOnly starts false", profile.alert.sessionOnly, false)
@@ -66,6 +67,92 @@ do
 end
 
 --#endregion
+
+do
+    local settings = PersonalPlayerNotes.options.Settings
+    check("Options use AceConfig's existing tab navigation", settings.childGroups, "tab")
+    local sectionCount = 0
+    for _, section in pairs(settings.args) do
+        sectionCount = sectionCount + 1
+    end
+    check("Options retain all five existing settings sections", sectionCount, 5)
+    for _, key in ipairs({ "minimap", "contextMenu", "lfgNotes", "alert", "icons" }) do
+        local section = settings.args[key]
+        check("The " .. key .. " section remains an options group", section.type, "group")
+        check("The " .. key .. " section is shown as a separate tab", section.inline, false)
+    end
+    check("Context menu controls retain their existing row layout", settings.args.contextMenu.args.row1.inline, true)
+    check("Alert controls retain their existing row layout", settings.args.alert.args.row1.inline, true)
+    check("Icon controls retain their existing row layout", settings.args.icons.args.row1.inline, true)
+end
+
+do
+    local heights = {}
+    local frame = {
+        children = { { type = "TabGroup", content = {} } },
+        SetHeight = function(_, height)
+            heights[#heights + 1] = height
+        end,
+    }
+    local ok = pcall(
+        PersonalPlayerNotes.ResizeDialogToContent,
+        PersonalPlayerNotes,
+        "PersonalPlayerNotesSettings Options",
+        frame
+    )
+    check("Tabbed Options do not call ScrollFrame-only sizing methods", ok, true)
+    check("Tabbed Options retain their available window height", #heights, 0)
+
+    heights = {}
+    local scrollUpdates = 0
+    frame.children[1] = {
+        content = {
+            GetHeight = function()
+                return 0
+            end,
+        },
+        FixScroll = function()
+            scrollUpdates = scrollUpdates + 1
+        end,
+    }
+    PersonalPlayerNotes:ResizeDialogToContent("PersonalPlayerNotesSettings Reasons", frame)
+    check("Non-tabbed dialogs still measure at maximum height", heights[1], PersonalPlayerNotes.MAX_DIALOG_HEIGHT)
+    check("Non-tabbed dialogs still respect their minimum height", heights[2], PersonalPlayerNotes.MIN_DIALOG_HEIGHT)
+    check("Non-tabbed dialogs still update scrolling before and after sizing", scrollUpdates, 2)
+end
+
+do
+    PersonalPlayerNotes.db = freshDb()
+    local group = PersonalPlayerNotes.options.Settings.args.lfgNotes
+    check("Settings includes a Group Finder notes group", type(group), "table")
+    check("Group Finder notes have their own settings group", group.type, "group")
+    check("Group Finder notes are contained in their own tab", group.inline, false)
+    check("The Group Finder settings group has a localized title", group.name, "PPN_SETTINGS_GROUP_FINDER")
+    local option = group.args and group.args.enabled
+    check("The Group Finder group contains the existing display toggle", type(option), "table")
+    if option then
+        check("Group Finder notes use the existing toggle control", option.type, "toggle")
+        check(
+            "The Group Finder notes option reads the default",
+            PersonalPlayerNotes[option.get](PersonalPlayerNotes),
+            true
+        )
+        local hidden = 0
+        PersonalPlayerNotes.lfgNotesTooltip = {
+            Hide = function()
+                hidden = hidden + 1
+            end,
+        }
+        PersonalPlayerNotes[option.set](PersonalPlayerNotes, { "lfgNotes", "enabled" }, false)
+        check("The Group Finder notes option saves Off", PersonalPlayerNotes.db.profile.lfgNotes, false)
+        check("The Group Finder notes getter reads Off", PersonalPlayerNotes[option.get](PersonalPlayerNotes), false)
+        check("Turning Group Finder notes off hides the open notes panel", hidden, 1)
+        PersonalPlayerNotes[option.set](PersonalPlayerNotes, { "lfgNotes", "enabled" }, true)
+        check("The Group Finder notes option saves On", PersonalPlayerNotes.db.profile.lfgNotes, true)
+        check("Enabling Group Finder notes does not hide the panel", hidden, 1)
+        PersonalPlayerNotes.lfgNotesTooltip = nil
+    end
+end
 
 --#region Alert
 
@@ -415,6 +502,33 @@ do
         PersonalPlayerNotes:GetListedPlayers(),
         PersonalPlayerNotes.db.profile.listedPlayers
     )
+end
+
+do
+    PersonalPlayerNotes.db = freshDb()
+    local player = PersonalPlayerNotes.db.profile.listedPlayers[1]
+    local secret = setmetatable({}, {
+        __tostring = function()
+            error("Secret identity must not be converted to a string")
+        end,
+    })
+    local previousIsSecretValue = _G.issecretvalue
+    _G.issecretvalue = function(value)
+        return value == secret
+    end
+
+    local nameOk, nameResult = pcall(PersonalPlayerNotes.GetListedPlayer, PersonalPlayerNotes, secret, player.realm)
+    local realmOk, realmResult = pcall(PersonalPlayerNotes.GetListedPlayer, PersonalPlayerNotes, player.name, secret)
+    _G.issecretvalue = previousIsSecretValue
+
+    check("GetListedPlayer does not convert a secret name", nameOk, true)
+    check("GetListedPlayer does not convert a secret realm", realmOk, true)
+    if nameOk then
+        check("GetListedPlayer skips a secret name", nameResult, nil)
+    end
+    if realmOk then
+        check("GetListedPlayer skips a secret realm", realmResult, nil)
+    end
 end
 
 do

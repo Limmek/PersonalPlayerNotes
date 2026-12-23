@@ -33,6 +33,7 @@ ignore = {
 -- Globals this addon itself defines/mutates fields on (not just reads).
 globals = {
     "PersonalPlayerNotes",
+    "UISpecialFrames",
 
     -- Legacy Shitlist addon SavedVariables: migration clears old fields.
     "ShitlistDB",
@@ -58,6 +59,7 @@ read_globals = {
     -- Modern namespaced APIs
     "C_AddOns",
     "C_UI",
+    "C_LFGList",
 
     -- Legacy equivalents of the namespaced APIs above (older clients)
     "LoadAddOn",
@@ -86,6 +88,7 @@ read_globals = {
     "UnitName",
     "UnitFullName",
     "GetRealmName",
+    "NameUtil",
 
     -- Secret values (Patch 12.0.0+): detects unit tokens that can't be
     -- inspected by insecure addon code (e.g. world cursor tooltips).
@@ -134,6 +137,7 @@ files["Tests/"] = {
         "Settings",
         "C_AddOns",
         "C_UI",
+        "C_LFGList",
         "ShitlistDB",
         "StaticPopupDialogs",
         "StaticPopup_Show",

@@ -44,6 +44,134 @@ local function check(description, actual, expected)
     end
 end
 
+do
+    local previousLibStub, previousSpecialFrames = _G.LibStub, _G.UISpecialFrames
+    local previousDialogs = PersonalPlayerNotes.customDialogFrames
+    local previousAddedPlayer = PersonalPlayerNotes.playerBeingAdded
+    local pool = {}
+    local registry = {}
+    _G.UISpecialFrames = registry
+    local function NewWidget()
+        local widget = { callbacks = {} }
+        local frame = { shown = true }
+        widget.frame = frame
+        frame.IsShown = function()
+            return frame.shown
+        end
+        frame.Hide = function()
+            if frame.shown then
+                frame.shown = false
+                if widget.callbacks.OnClose then
+                    widget.callbacks.OnClose(widget)
+                end
+            end
+        end
+        frame.SetResizeBounds = function() end
+        widget.Hide = function()
+            frame:Hide()
+        end
+        widget.Show = function()
+            frame.shown = true
+        end
+        widget.SetCallback = function(_, event, callback)
+            widget.callbacks[event] = callback
+        end
+        widget.SetLayout = function() end
+        widget.SetWidth = function() end
+        widget.SetStatusText = function() end
+        widget.statustext = {
+            Hide = function() end,
+            GetParent = function()
+                return { Hide = function() end }
+            end,
+        }
+        widget.Release = function()
+            assert(not widget.released, "Dialog must not be released twice")
+            widget.released = true
+            frame.shown = false
+            widget.callbacks = {}
+            pool[#pool + 1] = widget
+        end
+        return widget
+    end
+    local gui = {
+        Create = function()
+            local widget = table.remove(pool) or NewWidget()
+            widget.callbacks = {}
+            widget.released = false
+            widget.frame.shown = true
+            return widget
+        end,
+    }
+    _G.LibStub = function(major)
+        if major == "AceGUI-3.0" then
+            return gui
+        end
+        return previousLibStub(major)
+    end
+    local function PressEscape()
+        local closed = false
+        for _, name in pairs(registry) do
+            local frame = _G[name]
+            if frame and frame:IsShown() then
+                frame:Hide()
+                closed = true
+            end
+        end
+        return closed
+    end
+
+    local genericName = "PersonalPlayerNotesTestEscapeDialog"
+    local generic = PersonalPlayerNotes:AceGUIDefaults(genericName)
+    generic:Show()
+    check("Custom AceGUI frames are reachable by the native Escape registry", _G[genericName], generic.frame)
+    check("Escape reports closing a custom AceGUI dialog", PressEscape(), true)
+    check("Escape uses the dialog's normal release callback", generic.released, true)
+    generic:Hide()
+    check("Closing a custom frame removes its global frame binding", _G[genericName], nil)
+
+    PersonalPlayerNotes.customDialogFrames = nil
+    local apps = {
+        "PersonalPlayerNotesSettings Options",
+        "PersonalPlayerNotesSettings Reasons",
+        "PersonalPlayerNotesSettings Listed_Players",
+    }
+    PersonalPlayerNotes.playerBeingAdded = {}
+    local opened = {}
+    for _, appName in ipairs(apps) do
+        PersonalPlayerNotes:OpenDialog(appName)
+        opened[appName] = PersonalPlayerNotes.customDialogFrames[appName]
+        check(appName .. " registers its raw frame for Escape", _G[appName], opened[appName].frame)
+    end
+    local registrations = #registry
+    PersonalPlayerNotes:OpenDialog(apps[1])
+    check("Reopening an already open dialog adds no Escape registration", #registry, registrations)
+    check("Escape handles all simultaneously open addon dialogs", PressEscape(), true)
+    for _, appName in ipairs(apps) do
+        check(appName .. " is released after Escape", opened[appName].released, true)
+        check(appName .. " clears its cached widget after Escape", PersonalPlayerNotes.customDialogFrames[appName], nil)
+        check(appName .. " clears its Escape binding before pooling", _G[appName], nil)
+    end
+    check("Escape also clears the newly-added-player editor state", PersonalPlayerNotes.playerBeingAdded, nil)
+    PersonalPlayerNotes:CloseAllDialogs()
+    PersonalPlayerNotes:OpenDialog(apps[1])
+    check("A closed dialog can reopen without duplicate Escape registrations", #registry, registrations)
+    check("Escape closes a reopened pooled dialog", PressEscape(), true)
+    PersonalPlayerNotes:CloseAllDialogs()
+
+    local foreign = gui:Create("Frame")
+    check("Released addon frame bindings do not close a pooled frame used elsewhere", PressEscape(), false)
+    check("A pooled frame used elsewhere stays visible", foreign.frame.shown, true)
+    foreign:Release()
+    _G[genericName] = nil
+    for _, appName in ipairs(apps) do
+        _G[appName] = nil
+    end
+    _G.LibStub, _G.UISpecialFrames = previousLibStub, previousSpecialFrames
+    PersonalPlayerNotes.customDialogFrames = previousDialogs
+    PersonalPlayerNotes.playerBeingAdded = previousAddedPlayer
+end
+
 -- ParseLegacyPlayerKey
 do
     local name, realm = PersonalPlayerNotes:ParseLegacyPlayerKey("Thrall-Frostmourne")

@@ -35,6 +35,7 @@
         "globals": [
             "Menu",
             "StaticPopupDialogs",
+            "UISpecialFrames",
             "StaticPopup_Show",
             "UIDROPDOWNMENU_MENU_LEVEL",
             "UIDropDownMenu_AddButton",
@@ -72,6 +73,7 @@
             "WOW_PROJECT_MAINLINE",
             "C_AddOns",
             "C_UI",
+            "C_LFGList",
             "LibStub",
             "Enum",
             "GameTooltip",
@@ -80,6 +82,7 @@
             "UnitName",
             "UnitFullName",
             "GetRealmName",
+            "NameUtil",
             "issecretvalue",
             "HideUIPanel",
             "IsShiftKeyDown",

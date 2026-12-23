@@ -3,4 +3,6 @@
 -- changelog.txt, then commit the result.
 local personalPlayerNotes = ...
 
-PersonalPlayerNotes.Changelog = "Updated the Retail interface version to 120107."
+PersonalPlayerNotes.Changelog = "Added Group Finder notes for identifiable players across all supported WoW clients, with an on/off option (enabled by default), showing only noted group members.\
+Fixed a context-menu error when the client restricts access to player names or realms as secret values.\
+Fixed Escape not closing the addon's separate Options, Reasons, Listed Players, and icon-picker windows."

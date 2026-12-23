@@ -31,7 +31,7 @@ Each file starts with `local personalPlayerNotes = ...` (the addon folder name p
 
 | File | Responsibility |
 |------|----------------|
-| [PersonalPlayerNotes.lua](../PersonalPlayerNotes.lua) | `OnInitialize`, `OnEnable`, `OnDisable`, `LoadConfig`; slash commands; Shitlist migration (`GetOldConfigData`); unit context menus (`DropDownMenuInitialize`, `UnitPopup_ShowMenu`); tooltip lines and alerts (`GameTooltip`, `AlertDelayTimer`); minimap button (`MiniMapIcon`); `IsRetail`, `IsWoWForever` |
+| [PersonalPlayerNotes.lua](../PersonalPlayerNotes.lua) | `OnInitialize`, `OnEnable`, `OnDisable`, `LoadConfig`; slash commands; Shitlist migration (`GetOldConfigData`); unit context menus (`DropDownMenuInitialize`, `UnitPopup_ShowMenu`); unit/LFG tooltip lines and alerts (`GameTooltip`, `AddPlayerNoteToTooltip`, `RegisterLFGTooltipHooks`, `AlertDelayTimer`); minimap button (`MiniMapIcon`); `IsRetail`, `IsWoWForever` |
 | [PersonalPlayerNotesUtils.lua](../PersonalPlayerNotesUtils.lua) | `HasModern*API` feature detection, `IsSecretUnit`, `OpenBlizzardOptions`, `ParseLegacyPlayerKey`, `SCHEMA_VERSION` and `MigrateSavedVariablesSchema`, `.toc` metadata getters, dialog sizing and `OpenDialog`/`CloseAllDialogs`/`RefreshDialog`, `Print`/`PrintDebug` |
 | [PersonalPlayerNotesConfig.lua](../PersonalPlayerNotesConfig.lua) | `defaults`, `options` (`Info`, `Settings`, `Reasons`, `ListedPlayers`), every `Get*`/`Set*` accessor, sound and icon management, the icon picker |
 | [Locales/](../Locales/) | All user-visible strings as `L["PPN_..."]` |
@@ -44,6 +44,8 @@ Each file starts with `local personalPlayerNotes = ...` (the addon folder name p
   - modern menus (`Menu.ModifyMenu`) → `DropDownMenuInitialize`; otherwise, if `UnitPopup_ShowMenu` exists, `SecureHook` it; otherwise print a debug message;
   - modern tooltips (`TooltipDataProcessor.AddTooltipPostCall`) → unit post call; otherwise `GameTooltip:HookScript("OnTooltipSetUnit")`.
 - `LoadConfig` — clears `alert.last` and shows or hides the minimap icon. Called on profile events and when a minimap setting changes.
+
+`OnEnable` also calls `RegisterLFGTooltipHooks` and registers it for `ADDON_LOADED`, because the group finder can load after this addon. Hook registration is feature-detected and idempotent. `OnDisable` hides the addon-owned LFG notes panel; AceHook and AceEvent remove their registered hooks/events when the addon is disabled.
 
 ## Slash commands
 
@@ -68,6 +70,7 @@ Defaults are `PersonalPlayerNotes.defaults.profile` in `PersonalPlayerNotesConfi
 | `icon`, `minimap` | Minimap button icon path and `{ hide, minimapPos }` |
 | `debug` | Debug output on or off |
 | `contextMenu` | `{ party, friends, chat }` — where the Add/Edit menu entry appears |
+| `lfgNotes` | Whether Group Finder notes are displayed on the active client; defaults to `true` |
 | `alert` | `{ enabled, delay, sessionOnly, sound, customSounds, newCustomSound, last, centerScreen, fadeIn, hold, fadeOut, screenFlash, messageOffsetX, messageOffsetY }` |
 | `customIcons`, `newCustomIcon`, `customIconSelected` | User-added icon filenames and their input/selection state |
 | `reasons` | Array of `{ id, reason, color, alert, sound?, icon? }`; entry 1 is the protected default "None" |
@@ -94,15 +97,33 @@ The alert label uses the top of the Blizzard raid-warning frame when available, 
 
 ## Options and windows
 
-`PersonalPlayerNotes.options` holds four AceConfig tables: `Info` (commands, about, changelog), `Settings` (minimap, context menu, alert, icons), `Reasons` and `ListedPlayers`. Option `get`/`set` handlers are method names on the addon; generic handlers such as `GetAlert`, `GetContextMenu` use `info[#info]` (the option's key) as the profile field name, so a new option needs a defaults entry and an option table entry with the same key.
+`PersonalPlayerNotes.options` holds four AceConfig tables: `Info` (commands, about, changelog), `Settings` (Minimap, Context Menu, Group Finder, Alert, and Custom Icons tabs), `Reasons` and `ListedPlayers`. Settings uses `childGroups = "tab"` with non-inline top-level groups; nested control rows retain their inline layout. Option `get`/`set` handlers are method names on the addon; generic handlers such as `GetAlert`, `GetContextMenu` use `info[#info]` (the option's key) as the profile field name, so a new option needs a defaults entry and an option table entry with the same key.
 
-The addon opens `Settings`, `Reasons` and `Listed_Players` in its own AceGUI frames (`AceGUIDefaults`, `OpenDialog`) instead of letting AceConfigDialog create bare frames. Window widths come from `DIALOG_WIDTH_UNITS`; heights are fitted to content (`ResizeDialogToContent`). These values were tuned in game; do not change them without testing in a client.
+The addon opens `Settings`, `Reasons` and `Listed_Players` in its own AceGUI frames (`AceGUIDefaults`, `OpenDialog`) instead of letting AceConfigDialog create bare frames. Window widths come from `DIALOG_WIDTH_UNITS`. `ResizeDialogToContent` fits ScrollFrame-backed windows to their content; tabbed Options retain the available frame height and use AceConfig's internal scrolling without calling ScrollFrame-only methods on the TabGroup. The size constants were tuned in game; do not change them without testing in a client.
+
+AceGUI's raw Frame is anonymous. `AceGUIDefaults(escapeName)` exposes it through an addon-owned global binding and deduplicates that name in Blizzard's `UISpecialFrames`, so Escape runs the frame's existing `OnHide`/`OnClose` path. `OpenDialog` uses the application name; the icon picker uses its own stable name. Close callbacks clear the global binding before releasing the widget, so a pooled frame reused elsewhere is no longer reachable through that binding. Registry names remain stable across reopening and are not removed while Blizzard iterates the registry.
 
 ## Client compatibility
 
-Capabilities are detected, not inferred from the flavor: `HasModernMenuAPI`, `HasModernTooltipAPI`, `HasModernSettingsAPI`, `HasModernAddOnAPI`, `HasModernUIReloadAPI`. `IsSecretUnit` skips secret-value units (Patch 12.0) before any unit API is called. The modern menu path registers the tags `MENU_UNIT_PLAYER`, `MENU_UNIT_ENEMY_PLAYER`, `MENU_UNIT_PARTY`, `MENU_UNIT_RAID_PLAYER`, `MENU_UNIT_FRIEND`, `MENU_UNIT_FRIEND_OFFLINE` and `MENU_UNIT_CHAT_ROSTER`; the legacy path hooks `UnitPopup_ShowMenu` and treats the friends and chat toggles as one.
+Capabilities are detected, not inferred from the flavor: `HasModernMenuAPI`, `HasModernTooltipAPI`, `HasModernSettingsAPI`, `HasModernAddOnAPI`, `HasModernUIReloadAPI`. `IsSecretUnit` detects secret values when the client provides `issecretvalue`. Both menu paths skip secret unit tokens before calling unit APIs and secret names/realms before comparing or parsing them, without offering Add/Edit actions. `GetListedPlayer` also returns `nil` for secret names/realms before string conversion or comparison. The tooltip skips secret unit tokens. The modern menu path registers the tags `MENU_UNIT_PLAYER`, `MENU_UNIT_ENEMY_PLAYER`, `MENU_UNIT_PARTY`, `MENU_UNIT_RAID_PLAYER`, `MENU_UNIT_FRIEND`, `MENU_UNIT_FRIEND_OFFLINE` and `MENU_UNIT_CHAT_ROSTER`; the legacy path hooks `UnitPopup_ShowMenu` and treats the friends and chat toggles as one.
 
 Supported interface numbers are in the TOC (`## Interface: 120105, 16001`, plus Vanilla, TBC and Mists lines). `16001` is WoW: Forever and is preserved by the interface-version workflow.
+
+### Group Finder integration
+
+`FindLFGListedPlayer` rejects secret/missing names before parsing. It uses `NameUtil.SplitPlayerNameIntoParts` when available; the fallback splits at the first hyphen and preserves the complete realm suffix. Realm-based clients' local names use `GetRealmName`. Cross-realm comparisons ignore spaces, hyphens, and periods without rewriting saved names or removing apostrophes. The legacy migration parser is unchanged. Forever strips an optional realm suffix before using the client's surname parser and never supplies a guessed surname.
+
+`GetLFGListedPlayers` reads `C_LFGList.GetSearchResultInfo`, optional `GetSearchResultLeaderInfo`, and optional `GetSearchResultPlayerInfo`. It checks every reported member index without imposing the browser UI's ten-member display limit, deduplicates saved player records, and retains only records with an actual reason or description. `GetLFGNote` ignores empty fields and both the English and current localized default reason. Missing or secret IDs, tables, counts, and names are skipped; no hidden or anonymous queue identities are inferred. The function also returns the matched leader, allowing a lone leader note to omit a redundant name row while a non-leader remains identified.
+
+The premade-group UI used by Retail and Mists Classic provides `LFGListApplicantMember_OnEnter`; its post-hook reads the hovered member through `GetApplicantMemberInfo` only when `GameTooltip` is owned by that member. The `LFGListUtil_SetSearchEntryTooltip` post-hook appends notes for identified listing players. Both use `AddLFGNotesToTooltip`, which adds one gold brand heading, identifies noted members as needed, and places reason and description on separate wrapped rows without empty placeholders. Existing icons and colors are preserved. Unit tooltips continue using `AddPlayerNoteToTooltip` without changing their alert behavior.
+
+The Vanilla-style browser used by Classic Era, TBC Anniversary, and Forever provides `LFGBrowseSearchEntryTooltip_UpdateAndShow`. Its post-hook reuses an addon-owned `GameTooltipTemplate` panel below the browser tooltip, matching the owner's width and effective scale. Forced minimum width plus wrapped rows prevent content from expanding the panel; zero additional padding retains the standard tooltip insets without a leading blank row. Unreadable geometry is skipped. An `OnHide` hook and unmatched-row refreshes hide stale notes. It does not modify Blizzard's custom tooltip or AOTC's separate panel. LFG rendering does not start unit-hover alerts, cooldowns, invitations, or declines. Hooks are selected by availability, not client flavor; unavailable Group Finder modes cannot provide notes.
+
+The default-on `profile.lfgNotes` setting gates all three display callbacks before LFG API lookups. Its Options toggle sits inside the `Group Finder` tab and uses `GetLFGNotes`/`SetLFGNotes`; disabling it immediately hides an open browser notes panel. Hooks stay registered so the setting can be re-enabled without reloading.
+
+Research references: Blizzard's [Retail LFG UI](https://github.com/Gethe/wow-ui-source/blob/live/Interface/AddOns/Blizzard_GroupFinder/Mainline/LFGList.lua), [Forever browser](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_GroupFinder_VanillaStyle/Blizzard_LFGVanilla_Browse.lua), [Forever name utilities](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_FrameXMLUtil/Camelot/NameUtil.lua), and [LFG API contracts](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_APIDocumentationGenerated/LFGListInfoDocumentation.lua). The installed [AOTC](https://www.curseforge.com/wow/addons/aotc) version `1.1.0-20261222` (interface `16001`) was also inspected read-only to confirm its hook, name handling, and right-hand panel placement. Real client rendering and coexistence still require in-game verification.
+
+Classic compatibility was checked against the [Era browser](https://github.com/Gethe/wow-ui-source/blob/classic_era/Interface/AddOns/Blizzard_GroupFinder_VanillaStyle/Blizzard_LFGVanilla_Browse.lua), [TBC Anniversary browser](https://github.com/Gethe/wow-ui-source/blob/classic_anniversary/Interface/AddOns/Blizzard_GroupFinder_VanillaStyle/Blizzard_LFGVanilla_Browse.lua), [Mists premade-group UI](https://github.com/Gethe/wow-ui-source/blob/classic/Interface/AddOns/Blizzard_GroupFinder/Classic/LFGList.lua), their TOC load rules, and each branch's `LFGListInfoDocumentation.lua` contracts. The five-client tests use the interface numbers from this addon's TOC and exercise the available hooks, name matching, deferred loading, toggle behavior, and full reported-roster enumeration. Additional tests cover four noted players among twenty, note-only/reason-only entries, blank-record filtering, panel dimensions, and preserved icons/colors. These are source-contract tests, not in-game rendering tests.
 
 ## Test architecture
 
@@ -112,7 +133,7 @@ Tests are plain Lua 5.1 run from the repository root; there is no framework and 
 |------|--------|
 | [Tests/test_utils.lua](../Tests/test_utils.lua) | `PersonalPlayerNotesUtils.lua` loaded on its own (feature detection, metadata getters, schema migration, `OpenBlizzardOptions`, `Print`) |
 | [Tests/test_config.lua](../Tests/test_config.lua) | Defaults shape and all reasons, listed players, alert, sound and icon accessors; WoW: Forever labels |
-| [Tests/test_main.lua](../Tests/test_main.lua) | `GetOldConfigData`, the tooltip hook, minimap clicks, both unit-menu handlers, `IsRetail` |
+| [Tests/test_main.lua](../Tests/test_main.lua) | `GetOldConfigData`, unit/LFG tooltip rendering and lifecycle, LFG identity matching, minimap clicks, both unit-menu handlers, `IsRetail` |
 | [Tests/support/bootstrap.lua](../Tests/support/bootstrap.lua) | Not a test: `loadAddon()` loads the three addon files in TOC order against stubbed `LibStub`, `C_AddOns`, `tinsert`, `tremove` |
 
 The handlers `GameTooltip`, `MiniMapIcon`, `DropDownMenuInitialize` and `UnitPopup_ShowMenu` are exercised with small fake UI objects, because the client calls them with the real UI object as `self`. The real Blizzard rendering and real AceGUI widget creation (`AceGUIDefaults`, stubbed in the tests) are not tested. Add tests only for isolable logic.

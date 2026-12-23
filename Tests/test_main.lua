@@ -206,6 +206,24 @@ local function newFakeTooltip(name, unit)
         AddLine = function(_, text, r, g, b, wrap)
             table.insert(calls, { kind = "AddLine", text = text, r = r, g = g, b = b, wrap = wrap })
         end,
+        SetText = function(_, text, r, g, b, alpha, wrap)
+            for index = #calls, 1, -1 do
+                calls[index] = nil
+            end
+            table.insert(calls, { kind = "SetText", text = text, r = r, g = g, b = b, wrap = wrap })
+        end,
+        SetWidth = function(frame, width)
+            frame.width = width
+        end,
+        SetMinimumWidth = function(frame, width, force)
+            frame.minimumWidth, frame.forceWidth = width, force
+        end,
+        SetPadding = function(frame, right, bottom, left, top)
+            frame.padding = { right, bottom, left or 0, top or 0 }
+        end,
+        SetScale = function(frame, scale)
+            frame.scale = scale
+        end,
         AddDoubleLine = function(_, left, right, r, g, b)
             table.insert(calls, { kind = "AddDoubleLine", left = left, right = right, r = r, g = g, b = b })
         end,
@@ -216,6 +234,7 @@ local function freshGameTooltipAddon()
     local addon = bootstrap.loadAddon()
     addon.db = {
         profile = {
+            lfgNotes = true,
             icon = "Interface\\AddOns\\PersonalPlayerNotes\\Images\\icon.png",
             listedPlayer = {},
             reasons = { { id = 1, reason = "Ninja looter", color = { r = 1, g = 0, b = 0 }, alert = true } },
@@ -236,6 +255,603 @@ local function freshGameTooltipAddon()
     addon.ScheduleTimer = function() end
     addon.PlayAlertSoundEffect = function() end
     return addon
+end
+
+do
+    local addon = freshGameTooltipAddon()
+    _G.GetRealmName = function()
+        return "Frostmourne"
+    end
+    check(
+        "LFG matches a full cross-realm player name",
+        addon:FindLFGListedPlayer("Thrall-Frostmourne"),
+        addon.db.profile.listedPlayers[1]
+    )
+    check(
+        "LFG resolves an unqualified local player name",
+        addon:FindLFGListedPlayer("Thrall"),
+        addon.db.profile.listedPlayers[1]
+    )
+    check("LFG does not match the same name on another realm", addon:FindLFGListedPlayer("Thrall-Theramore"), nil)
+    addon.db.profile.listedPlayers[1].realm = "Argent Dawn"
+    check(
+        "LFG matches compact realm names against saved spaced realm names",
+        addon:FindLFGListedPlayer("Thrall-ArgentDawn"),
+        addon.db.profile.listedPlayers[1]
+    )
+
+    addon.db.profile.listedPlayers[1].realm = "Azjol-Nerub"
+    check(
+        "LFG matches normalized names against saved hyphenated realm names",
+        addon:FindLFGListedPlayer("Thrall-AzjolNerub"),
+        addon.db.profile.listedPlayers[1]
+    )
+    check(
+        "LFG fallback preserves the complete hyphenated realm",
+        addon:FindLFGListedPlayer("Thrall-Azjol-Nerub"),
+        addon.db.profile.listedPlayers[1]
+    )
+    addon.db.profile.listedPlayers[1].realm = "AzjolNerub"
+    check(
+        "LFG also matches display-form realms against normalized saved realms",
+        addon:FindLFGListedPlayer("Thrall-Azjol-Nerub"),
+        addon.db.profile.listedPlayers[1]
+    )
+    addon.db.profile.listedPlayers[1].realm = "Example.Realm"
+    check(
+        "LFG removes periods as well as spaces and hyphens when comparing realms",
+        addon:FindLFGListedPlayer("Thrall-ExampleRealm"),
+        addon.db.profile.listedPlayers[1]
+    )
+    check("LFG matching does not rewrite saved realm names", addon.db.profile.listedPlayers[1].realm, "Example.Realm")
+    addon.db.profile.listedPlayers[1].realm = "Ahn'Qiraj"
+    check("LFG realm normalization preserves meaningful apostrophes", addon:FindLFGListedPlayer("Thrall-AhnQiraj"), nil)
+
+    addon.IsWoWForever = true
+    addon.db.profile.listedPlayers[1].realm = "Smith"
+    _G.NameUtil = {
+        SplitPlayerNameIntoParts = function(fullName)
+            return fullName:match("^(%S+) (.+)$")
+        end,
+    }
+    check(
+        "LFG uses the client's surname parser on Forever",
+        addon:FindLFGListedPlayer("Thrall Smith"),
+        addon.db.profile.listedPlayers[1]
+    )
+    check(
+        "LFG ignores a realm suffix after a Forever surname",
+        addon:FindLFGListedPlayer("Thrall Smith-Silvermoon"),
+        addon.db.profile.listedPlayers[1]
+    )
+    check("LFG never guesses a Forever surname", addon:FindLFGListedPlayer("Thrall"), nil)
+    check("LFG does not match a different Forever surname", addon:FindLFGListedPlayer("Thrall Jones"), nil)
+
+    _G.issecretvalue = function(value)
+        return value == "Restricted Smith"
+    end
+    check("LFG skips secret full names before parsing", addon:FindLFGListedPlayer("Restricted Smith"), nil)
+    check("LFG skips missing names", addon:FindLFGListedPlayer(nil), nil)
+    check("LFG skips empty names", addon:FindLFGListedPlayer(""), nil)
+    _G.issecretvalue = nil
+    _G.NameUtil = nil
+    _G.GetRealmName = nil
+end
+
+do
+    local addon = freshGameTooltipAddon()
+    local leader = addon.db.profile.listedPlayers[1]
+    local member = bootstrap.freshProfile(addon).listedPlayers[1]
+    member.name, member.realm = "Jaina", "Theramore"
+    member.description = "Helpful healer"
+    member.id = 2
+    addon.db.profile.listedPlayers[2] = member
+    local info = { leaderName = "Thrall-Frostmourne", numMembers = 4 }
+    local memberCalls = 0
+    local lfgAPI = {
+        GetSearchResultInfo = function()
+            return info
+        end,
+        GetSearchResultLeaderInfo = function()
+            return { name = "Thrall-Frostmourne" }
+        end,
+        GetSearchResultPlayerInfo = function(_, memberIndex)
+            memberCalls = memberCalls + 1
+            return ({ { name = "Thrall-Frostmourne" }, { name = "Jaina-Theramore" }, {}, { name = "Unknown-Realm" } })[memberIndex]
+        end,
+    }
+    _G.C_LFGList = lfgAPI
+    local players = addon:GetLFGListedPlayers(42)
+    check("LFG collects listed players only and deduplicates the leader", #players, 2)
+    check("LFG keeps the leader first", players[1], leader)
+    check("LFG includes another identified listed member", players[2], member)
+    info.leaderName = nil
+    local getPlayerInfo = lfgAPI.GetSearchResultPlayerInfo
+    lfgAPI.GetSearchResultPlayerInfo = nil
+    check("LFG reads the leader from the dedicated player-info API", addon:GetLFGListedPlayers(42)[1], leader)
+    lfgAPI.GetSearchResultPlayerInfo = getPlayerInfo
+
+    info.numMembers = 11
+    memberCalls = 0
+    lfgAPI.GetSearchResultPlayerInfo = function(_, memberIndex)
+        memberCalls = memberCalls + 1
+        if memberIndex == 11 then
+            return { name = "Jaina-Theramore" }
+        end
+        return { name = "Thrall-Frostmourne" }
+    end
+    local raidPlayers = addon:GetLFGListedPlayers(42)
+    check("LFG checks every reported raid member instead of stopping at ten", memberCalls, 11)
+    check("LFG finds a noted raid member after the tenth position", raidPlayers[2], member)
+    lfgAPI.GetSearchResultPlayerInfo = getPlayerInfo
+    info.numMembers = 4
+    _G.issecretvalue = function(value)
+        return value == info or value == 99
+    end
+    check("LFG skips restricted search result tables", #addon:GetLFGListedPlayers(42), 0)
+    check("LFG skips restricted result identifiers", #addon:GetLFGListedPlayers(99), 0)
+    _G.issecretvalue = nil
+    info = nil
+    check("LFG skips results removed while hovering", #addon:GetLFGListedPlayers(42), 0)
+    _G.C_LFGList = nil
+end
+
+do
+    local addon = freshGameTooltipAddon()
+    addon.db.profile.reasons = {
+        { id = 1, reason = "None", color = { r = 1, g = 1, b = 1 } },
+        { id = 2, reason = "Avoid", color = { r = 1, g = 0, b = 0 } },
+    }
+    addon.db.profile.listedPlayers = {}
+    local positions = { 2, 11, 15, 20 }
+    local names = { "Thrall", "Jaina", "Voljin", "Anduin" }
+    local members = {}
+    for index, position in ipairs(positions) do
+        local player = bootstrap.freshProfile(addon).listedPlayers[1]
+        player.id, player.name, player.realm = index, names[index], "Frostmourne"
+        player.reason = (index == 1 or index == 3) and 2 or 1
+        player.description = index == 1 and "" or "Saved note"
+        addon.db.profile.listedPlayers[index] = player
+        members[position] = player.name .. "-Frostmourne"
+    end
+    local empty = bootstrap.freshProfile(addon).listedPlayers[1]
+    empty.id, empty.name, empty.realm = 5, "Empty", "Frostmourne"
+    empty.reason, empty.description = 1, ""
+    addon.db.profile.listedPlayers[5] = empty
+    members[3] = "Empty-Frostmourne"
+    local checked = 0
+    _G.C_LFGList = {
+        GetSearchResultInfo = function()
+            return { leaderName = "UnlistedLeader-Frostmourne", numMembers = 20 }
+        end,
+        GetSearchResultPlayerInfo = function(_, memberIndex)
+            checked = checked + 1
+            return { name = members[memberIndex] or ("Unlisted" .. memberIndex .. "-Frostmourne") }
+        end,
+    }
+    local players = addon:GetLFGListedPlayers(42)
+    check("A twenty-player group checks all twenty reported identities", checked, 20)
+    check("A twenty-player group displays only the four players with actual notes", #players, 4)
+    for index, name in ipairs(names) do
+        check(
+            "The noted group subset contains " .. name .. " in roster order",
+            players[index],
+            addon.db.profile.listedPlayers[index]
+        )
+    end
+    local render = addon.AddLFGNotesToTooltip
+    check("LFG has a shared clean note renderer", type(render), "function")
+    if render then
+        local tooltip = newFakeTooltip()
+        render(addon, tooltip, players, nil, true)
+        check("The group panel has one brand title at the top", tooltip.calls[1].text, "PPN")
+        local titleCount, nameCount = 0, 0
+        for _, line in ipairs(tooltip.calls) do
+            if line.text == "PPN" then
+                titleCount = titleCount + 1
+            end
+            for _, name in ipairs(names) do
+                if line.text == name .. "-Frostmourne" then
+                    nameCount = nameCount + 1
+                end
+            end
+            check("The group panel never displays the empty default reason", line.text == "None", false)
+        end
+        check("The group panel repeats the brand title only once", titleCount, 1)
+        check("The group panel identifies exactly the four noted players", nameCount, 4)
+        check("Reason-only and description-only group notes have no empty text rows", #tooltip.calls, 13)
+        local leader = players[3]
+        render(addon, tooltip, { leader }, leader, true)
+        check("A lone noted leader uses title, reason and description rows", #tooltip.calls, 3)
+        check("The standalone title uses gold red", tooltip.calls[1].r, 1)
+        check("The standalone title uses gold green", tooltip.calls[1].g, 0.82)
+        check("The standalone title uses gold blue", tooltip.calls[1].b, 0)
+        check("The reason is on its own row", tooltip.calls[2].text, "Avoid")
+        check("The description is on its own row", tooltip.calls[3].text, "Saved note")
+        check("Long reason rows wrap instead of stretching the panel", tooltip.calls[2].wrap, true)
+        check("Long description rows wrap instead of stretching the panel", tooltip.calls[3].wrap, true)
+        addon.db.profile.reasons[2].icon = "123"
+        leader.icon = "456"
+        leader.color = { r = 0.1, g = 0.8, b = 0.4 }
+        render(addon, tooltip, { leader }, leader, true)
+        check("The clean LFG reason row preserves its icon", tooltip.calls[2].text, "|T123:0|t Avoid")
+        check("The clean LFG reason row preserves its color", tooltip.calls[2].g, 0)
+        check("The clean LFG description row preserves its icon", tooltip.calls[3].text, "|T456:0|t Saved note")
+        check("The clean LFG description row preserves its color", tooltip.calls[3].g, 0.8)
+        render(addon, tooltip, { players[2] }, nil, true)
+        check(
+            "A lone non-leader note still identifies the matching group member",
+            tooltip.calls[2].text,
+            "Jaina-Frostmourne"
+        )
+        local untouched = newFakeTooltip()
+        untouched:AddLine("Existing game tooltip")
+        check("An empty listed record adds no notes panel", render(addon, untouched, { empty }, nil, true), false)
+        check("Empty notes leave existing tooltips untouched", #untouched.calls, 1)
+        addon.db.profile.reasons[1].reason = "PPN_DEFAULT_REASON"
+        check(
+            "A localized default reason alone is not an actual player note",
+            render(addon, untouched, { empty }, nil, true),
+            false
+        )
+    end
+    _G.C_LFGList = nil
+end
+
+do
+    local addon = freshGameTooltipAddon()
+    local hooks, scriptHooks = {}, {}
+    local hookCount, createCount, shownCount = 0, 0, 0
+    local searchQueries, applicantQueries = 0, 0
+    local result = { leaderName = "Thrall-Frostmourne", numMembers = 1 }
+    addon.ScheduleTimer = function()
+        error("LFG must not start world-hover alert cooldowns")
+    end
+    addon.PlayAlertSoundEffect = function()
+        error("LFG must not trigger world-hover sounds")
+    end
+    addon.IsHooked = function(_, owner, script)
+        if script then
+            return scriptHooks[owner] ~= nil
+        end
+        return hooks[owner] ~= nil
+    end
+    addon.SecureHook = function(_, name, callback)
+        hookCount = hookCount + 1
+        hooks[name] = callback
+    end
+    addon.SecureHookScript = function(_, owner, script, callback)
+        check("Forever hooks the browser tooltip's hide script", script, "OnHide")
+        scriptHooks[owner] = callback
+    end
+    _G.C_LFGList = {
+        GetSearchResultInfo = function()
+            searchQueries = searchQueries + 1
+            return result
+        end,
+        GetApplicantMemberInfo = function(applicantID, memberIndex)
+            applicantQueries = applicantQueries + 1
+            check("LFG applicant lookup uses the parent applicant ID", applicantID, 42)
+            check("LFG applicant lookup uses the hovered member index", memberIndex, 2)
+            return "Thrall-Frostmourne"
+        end,
+    }
+    addon:RegisterLFGTooltipHooks()
+    check("LFG waits while Blizzard tooltip functions are not loaded", hookCount, 0)
+    _G.LFGListApplicantMember_OnEnter = function() end
+    _G.LFGListUtil_SetSearchEntryTooltip = function() end
+    _G.LFGBrowseSearchEntryTooltip_UpdateAndShow = function() end
+    addon:RegisterLFGTooltipHooks()
+    addon:RegisterLFGTooltipHooks()
+    check("LFG installs each available post-hook exactly once after loading", hookCount, 3)
+
+    local tooltip = newFakeTooltip()
+    tooltip.Show = function()
+        shownCount = shownCount + 1
+    end
+    hooks.LFGListUtil_SetSearchEntryTooltip(tooltip, 42)
+    check("LFG search hover adds identity, reason and note lines", #tooltip.calls, 4)
+    check("LFG search notes use the gold brand heading", tooltip.calls[2].text, "PPN")
+    check("LFG search notes preserve the reason color", tooltip.calls[3].r, 1)
+    check("LFG search notes wrap long player descriptions", tooltip.calls[4].wrap, true)
+    check("LFG search hover refreshes the tooltip after adding notes", shownCount, 1)
+
+    local member = {
+        memberIdx = 2,
+        GetParent = function()
+            return { applicantID = 42 }
+        end,
+    }
+    for index = #tooltip.calls, 1, -1 do
+        tooltip.calls[index] = nil
+    end
+    tooltip.IsOwned = function(_, owner)
+        return owner == member
+    end
+    _G.GameTooltip = tooltip
+    hooks.LFGListApplicantMember_OnEnter(member)
+    check("LFG applicant hover adds the saved note", tooltip.calls[4].text, "Stole the raid loot")
+    for index = #tooltip.calls, 1, -1 do
+        tooltip.calls[index] = nil
+    end
+    tooltip.IsOwned = function()
+        return false
+    end
+    hooks.LFGListApplicantMember_OnEnter(member)
+    check("LFG leaves an unrelated or stale applicant tooltip untouched", #tooltip.calls, 0)
+
+    local panel = newFakeTooltip()
+    panel.SetClampedToScreen = function(_, clamped)
+        check("Forever keeps the notes panel inside the screen", clamped, true)
+    end
+    panel.SetOwner = function(panelSelf, owner)
+        panelSelf.owner = owner
+    end
+    panel.ClearLines = function(panelSelf)
+        for index = #panelSelf.calls, 1, -1 do
+            panelSelf.calls[index] = nil
+        end
+    end
+    panel.ClearAllPoints = function() end
+    panel.SetPoint = function(panelSelf, point, owner, relativePoint)
+        panelSelf.anchor = { point, owner, relativePoint }
+    end
+    panel.Show = function(panelSelf)
+        panelSelf.shown = true
+    end
+    panel.Hide = function(panelSelf)
+        panelSelf.shown = false
+    end
+    local previousCreateFrame, previousUIParent = _G.CreateFrame, _G.UIParent
+    _G.UIParent = {
+        GetEffectiveScale = function()
+            return 1
+        end,
+    }
+    _G.CreateFrame = function(frameType, name, parent, template)
+        createCount = createCount + 1
+        check(
+            "Forever creates a separate tooltip rather than replacing AOTC's panel",
+            name,
+            "PersonalPlayerNotesLFGTooltip"
+        )
+        check("Forever uses the standard tooltip frame type", frameType, "GameTooltip")
+        check("Forever parents the notes panel to UIParent", parent, UIParent)
+        check("Forever uses Blizzard's existing tooltip template", template, "GameTooltipTemplate")
+        return panel
+    end
+    local owner = {
+        GetWidth = function()
+            return 240
+        end,
+        GetEffectiveScale = function()
+            return 0.8
+        end,
+    }
+    hooks.LFGBrowseSearchEntryTooltip_UpdateAndShow(owner, 42)
+    check("Forever shows a notes panel for a listed player", panel.shown, true)
+    check("Forever owns its notes panel from the browser tooltip", panel.owner, owner)
+    check("Forever places notes below Blizzard's tooltip, away from AOTC on the right", panel.anchor[3], "BOTTOMRIGHT")
+    check("The notes panel matches the original tooltip width", panel.width, 240)
+    check("The notes panel forces its text layout to the original width", panel.minimumWidth, 240)
+    check("The notes panel uses fixed rather than content-expanded width", panel.forceWidth, true)
+    check("The notes panel follows the original tooltip's scale", panel.scale, 0.8)
+    local padding = panel.padding or {}
+    for side = 1, 4 do
+        check("The notes panel uses the same standard padding on side " .. side, padding[side], 0)
+    end
+    check("The standalone notes panel starts with its brand title", panel.calls[1].text, "PPN")
+    hooks.LFGBrowseSearchEntryTooltip_UpdateAndShow(owner, 42)
+    check("Forever reuses its existing notes panel", createCount, 1)
+    check("Forever rebuilds rather than duplicating note lines", #panel.calls, 3)
+    scriptHooks[owner]()
+    check("Forever hides the notes panel when the browser tooltip hides", panel.shown, false)
+    hooks.LFGBrowseSearchEntryTooltip_UpdateAndShow(owner, 42)
+    result = { leaderName = "Unknown-Realm", numMembers = 1 }
+    hooks.LFGBrowseSearchEntryTooltip_UpdateAndShow(owner, 43)
+    check("Forever removes stale notes when the next row is not listed", panel.shown, false)
+    result = { leaderName = "Thrall-Frostmourne", numMembers = 1 }
+    hooks.LFGBrowseSearchEntryTooltip_UpdateAndShow(owner, 42)
+    addon:SetLFGNotes(nil, false)
+    check("Disabling LFG notes immediately hides the open Forever panel", panel.shown, false)
+    local previousSearchQueries, previousApplicantQueries = searchQueries, applicantQueries
+    local previousLines = #tooltip.calls
+    tooltip.IsOwned = function()
+        return true
+    end
+    hooks.LFGListUtil_SetSearchEntryTooltip(tooltip, 42)
+    hooks.LFGListApplicantMember_OnEnter(member)
+    hooks.LFGBrowseSearchEntryTooltip_UpdateAndShow(owner, 42)
+    check("Disabled LFG notes do not add Retail listing or applicant lines", #tooltip.calls, previousLines)
+    check("Disabled LFG notes do not query listings on either client", searchQueries, previousSearchQueries)
+    check("Disabled LFG notes do not query applicant names", applicantQueries, previousApplicantQueries)
+    check("Disabled LFG notes do not reopen the Forever panel", panel.shown, false)
+    addon:SetLFGNotes(nil, true)
+    hooks.LFGListUtil_SetSearchEntryTooltip(tooltip, 42)
+    hooks.LFGListApplicantMember_OnEnter(member)
+    hooks.LFGBrowseSearchEntryTooltip_UpdateAndShow(owner, 42)
+    check("Re-enabling LFG notes restores both Retail tooltips without reloading", #tooltip.calls, previousLines + 8)
+    check("Re-enabling LFG notes restores the Forever panel without reloading", panel.shown, true)
+    addon.db.profile.reasons[1].reason = "None"
+    addon.db.profile.listedPlayers[1].description = ""
+    hooks.LFGBrowseSearchEntryTooltip_UpdateAndShow(owner, 42)
+    check("Forever does not show an empty notes panel", panel.shown, false)
+
+    _G.CreateFrame, _G.UIParent = previousCreateFrame, previousUIParent
+    _G.GameTooltip = nil
+    _G.C_LFGList = nil
+    _G.LFGListApplicantMember_OnEnter = nil
+    _G.LFGListUtil_SetSearchEntryTooltip = nil
+    _G.LFGBrowseSearchEntryTooltip_UpdateAndShow = nil
+    addon:RegisterLFGTooltipHooks()
+    check("LFG is a no-op on clients without the LFG API", hookCount, 3)
+end
+
+do
+    local previousBuildInfo, previousNameUtil, previousRealmName = _G.GetBuildInfo, _G.NameUtil, _G.GetRealmName
+    local previousProjectID, previousMainlineID = _G.WOW_PROJECT_ID, _G.WOW_PROJECT_MAINLINE
+    local previousCreateFrame, previousUIParent, previousTooltip = _G.CreateFrame, _G.UIParent, _G.GameTooltip
+    local previousIsSecretValue = _G.issecretvalue
+    local clients = {
+        { name = "Retail", interface = 120107, premade = true, retail = true },
+        { name = "Forever", interface = 16001, forever = true },
+        { name = "Classic Era", interface = 11509 },
+        { name = "TBC Anniversary", interface = 20506 },
+        { name = "Mists Classic", interface = 50504, premade = true },
+    }
+
+    for _, client in ipairs(clients) do
+        _G.GetBuildInfo = function()
+            return "", "", "", client.interface
+        end
+        _G.WOW_PROJECT_MAINLINE = 1
+        _G.WOW_PROJECT_ID = client.retail and 1 or 2
+        _G.NameUtil = nil
+        _G.issecretvalue = nil
+        _G.GetRealmName = function()
+            return "Frostmourne"
+        end
+        if client.forever then
+            _G.NameUtil = {
+                SplitPlayerNameIntoParts = function(fullName)
+                    return fullName:match("^(%S+) (.+)$")
+                end,
+            }
+        end
+
+        local addon = freshGameTooltipAddon()
+        local fullName = "Thrall"
+        if client.forever then
+            fullName = "Thrall Smith"
+            addon.db.profile.listedPlayers[1].realm = "Smith"
+        end
+        local tooltip = newFakeTooltip()
+        tooltip.Show = function(frame)
+            frame.shown = true
+        end
+        tooltip.Hide = function(frame)
+            frame.shown = false
+        end
+        tooltip.ClearLines = function(frame)
+            for index = #frame.calls, 1, -1 do
+                frame.calls[index] = nil
+            end
+        end
+        tooltip.SetClampedToScreen = function() end
+        tooltip.SetOwner = function() end
+        tooltip.ClearAllPoints = function() end
+        tooltip.SetPoint = function() end
+        tooltip.IsOwned = function()
+            return true
+        end
+        _G.GameTooltip = tooltip
+        _G.UIParent = {
+            GetEffectiveScale = function()
+                return 1
+            end,
+        }
+        _G.CreateFrame = function()
+            return tooltip
+        end
+
+        local hooks, scripts = {}, {}
+        addon.IsHooked = function(_, owner, script)
+            return (script and scripts[owner] or hooks[owner]) ~= nil
+        end
+        addon.SecureHook = function(_, name, callback)
+            hooks[name] = callback
+        end
+        addon.SecureHookScript = function(_, owner, script, callback)
+            scripts[owner] = callback
+        end
+        local queryCount, memberQueries, numMembers = 0, 0, 2
+        local api = {
+            GetSearchResultInfo = function()
+                queryCount = queryCount + 1
+                return { leaderName = client.premade and fullName or nil, numMembers = numMembers }
+            end,
+            GetSearchResultLeaderInfo = function()
+                return { name = fullName }
+            end,
+            GetSearchResultPlayerInfo = function()
+                memberQueries = memberQueries + 1
+                return { name = fullName }
+            end,
+        }
+        if client.premade then
+            api.GetApplicantMemberInfo = function()
+                queryCount = queryCount + 1
+                return fullName
+            end
+        end
+        _G.C_LFGList = api
+        _G.LFGListApplicantMember_OnEnter = nil
+        _G.LFGListUtil_SetSearchEntryTooltip = nil
+        _G.LFGBrowseSearchEntryTooltip_UpdateAndShow = nil
+        addon:RegisterLFGTooltipHooks()
+        check(client.name .. " waits for its group finder to load", next(hooks), nil)
+        local functionName = "LFGBrowseSearchEntryTooltip_UpdateAndShow"
+        if client.premade then
+            functionName = "LFGListUtil_SetSearchEntryTooltip"
+            _G.LFGListApplicantMember_OnEnter = function() end
+        end
+        _G[functionName] = function() end
+        addon:RegisterLFGTooltipHooks()
+        local owner = {
+            GetWidth = function()
+                return 240
+            end,
+            GetEffectiveScale = function()
+                return 1
+            end,
+        }
+        local function Hover()
+            if client.premade then
+                hooks[functionName](tooltip, 42)
+            else
+                hooks[functionName](owner, 42)
+            end
+        end
+        Hover()
+        local expectedLines = client.premade and 4 or 3
+        check(client.name .. " renders saved notes through its actual tooltip hook", #tooltip.calls, expectedLines)
+        check(client.name .. " renders the shared note heading", tooltip.calls[client.premade and 2 or 1].text, "PPN")
+        local member = {
+            memberIdx = 1,
+            GetParent = function()
+                return { applicantID = 42 }
+            end,
+        }
+        if client.premade then
+            tooltip:ClearLines()
+            hooks.LFGListApplicantMember_OnEnter(member)
+            check(client.name .. " also renders individual applicant notes", #tooltip.calls, 4)
+        end
+        local previousQueries = queryCount
+        addon:SetLFGNotes(nil, false)
+        tooltip:ClearLines()
+        Hover()
+        if client.premade then
+            hooks.LFGListApplicantMember_OnEnter(member)
+        end
+        check(client.name .. " respects the disabled notes option", #tooltip.calls, 0)
+        check(client.name .. " skips lookups when notes are disabled", queryCount, previousQueries)
+        addon:SetLFGNotes(nil, true)
+        Hover()
+        check(client.name .. " can enable notes without reloading", #tooltip.calls, expectedLines)
+        numMembers, memberQueries = 11, 0
+        Hover()
+        check(client.name .. " checks every reported group member", memberQueries, 11)
+    end
+
+    _G.GetBuildInfo, _G.NameUtil, _G.GetRealmName = previousBuildInfo, previousNameUtil, previousRealmName
+    _G.WOW_PROJECT_ID, _G.WOW_PROJECT_MAINLINE = previousProjectID, previousMainlineID
+    _G.CreateFrame, _G.UIParent, _G.GameTooltip = previousCreateFrame, previousUIParent, previousTooltip
+    _G.issecretvalue = previousIsSecretValue
+    _G.C_LFGList = nil
+    _G.LFGListApplicantMember_OnEnter = nil
+    _G.LFGListUtil_SetSearchEntryTooltip = nil
+    _G.LFGBrowseSearchEntryTooltip_UpdateAndShow = nil
 end
 
 _G.time = function()
@@ -1411,6 +2027,57 @@ local function captureModernMenuHandlers(addon)
     addon:DropDownMenuInitialize()
     _G.Menu = nil
     return handlers
+end
+
+do
+    local secret = "Restricted-Theramore"
+    local cases = {
+        { label = "unit", context = { unit = secret }, name = "Jaina", realm = "Theramore" },
+        { label = "name", context = { unit = "target" }, name = secret, realm = "Theramore" },
+        { label = "realm", context = { unit = "target" }, name = "Jaina", realm = secret },
+        { label = "name and realm", context = { unit = "target" }, name = secret, realm = secret },
+        { label = "chat name", context = { name = secret } },
+    }
+    _G.issecretvalue = function(value)
+        return value == secret
+    end
+    _G.UnitIsPlayer = function(unit)
+        assert(unit ~= secret, "Secret unit must not reach a unit API")
+        return true
+    end
+    _G.GetRealmName = function()
+        return "Theramore"
+    end
+
+    for _, case in ipairs(cases) do
+        local addon = freshModernMenuAddon()
+        local handlers = captureModernMenuHandlers(addon)
+        _G.UnitName = function()
+            return case.name, case.realm
+        end
+        local rootDescription, calls = newFakeRootDescription()
+        local ok = pcall(handlers["MENU_UNIT_PLAYER"], nil, rootDescription, case.context)
+        check("Modern menu handles a secret " .. case.label .. " without errors", ok, true)
+        check("Modern menu adds no entries for a secret " .. case.label, #calls, 0)
+
+        if case.context.unit then
+            local buttons = {}
+            _G.UIDROPDOWNMENU_MENU_LEVEL = 1
+            _G.UIDropDownMenu_AddButton = function(info)
+                table.insert(buttons, info)
+            end
+            local legacyOk = pcall(addon.UnitPopup_ShowMenu, addon, "PLAYER", case.context.unit, nil)
+            check("Legacy menu handles a secret " .. case.label .. " without errors", legacyOk, true)
+            check("Legacy menu adds no entries for a secret " .. case.label, #buttons, 0)
+        end
+    end
+
+    _G.issecretvalue = nil
+    _G.UnitIsPlayer = nil
+    _G.UnitName = nil
+    _G.GetRealmName = nil
+    _G.UIDROPDOWNMENU_MENU_LEVEL = nil
+    _G.UIDropDownMenu_AddButton = nil
 end
 
 do

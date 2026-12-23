@@ -33,6 +33,12 @@
 	},
 	"Lua.diagnostics.globals": [
 		"ACCEPT",
-		"CANCEL"
+		"CANCEL",
+		"SlashCmdList",
+		"DEFAULT_CHAT_FRAME",
+		"CLOSE",
+		"TooltipDataProcessor",
+		"GetUnitName"
 	],
+	"Lua.type.weakUnionCheck": true,
 }

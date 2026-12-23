@@ -168,6 +168,9 @@ function PersonalPlayerNotes:OnEnable()
     else
         GameTooltip:HookScript("OnTooltipSetUnit", self.GameTooltip)
     end
+
+    self:RegisterLFGTooltipHooks()
+    self:RegisterEvent("ADDON_LOADED", "RegisterLFGTooltipHooks")
 end
 
 --[[
@@ -175,6 +178,9 @@ end
     /reload with the addon unchecked, or a manual :Disable() call).
 ]]
 function PersonalPlayerNotes:OnDisable()
+    if self.lfgNotesTooltip then
+        self.lfgNotesTooltip:Hide()
+    end
     if self.mouseoverAlertFrame then
         self.mouseoverAlertFrame:SetScript("OnUpdate", nil)
         self.mouseoverAlertFrame:Hide()
@@ -355,11 +361,17 @@ end
     nil, nil if no usable player name could be determined.
 ]]
 function PersonalPlayerNotes:ResolveContextDataPlayer(contextData)
+    if self:IsSecretUnit(contextData.unit) then
+        return nil, nil
+    end
     if contextData.unit ~= nil then
         if not UnitIsPlayer(contextData.unit) then
             return nil, nil
         end
         local name, realm = UnitName(contextData.unit)
+        if self:IsSecretUnit(name) or self:IsSecretUnit(realm) then
+            return nil, nil
+        end
         -- if the unit is from the same realm then realm is empty, use current realm instead
         if realm == nil then
             realm = GetRealmName()
@@ -368,7 +380,7 @@ function PersonalPlayerNotes:ResolveContextDataPlayer(contextData)
     end
 
     local name = contextData.name
-    if type(name) ~= "string" or name == "" then
+    if self:IsSecretUnit(name) or type(name) ~= "string" or name == "" then
         return nil, nil
     end
 
@@ -493,6 +505,9 @@ end
     legacy API, so contextMenu.chat/friends are treated as one toggle here.
 ]]
 function PersonalPlayerNotes:UnitPopup_ShowMenu(target, unit, menuList)
+    if self:IsSecretUnit(unit) then
+        return
+    end
     PersonalPlayerNotes:PrintDebug("Unit: ", unit, ", Target: ", target)
     -- verify the target
     if target == "SELF" or target == "COMMUNITIES_GUILD_MEMBER" then
@@ -514,6 +529,9 @@ function PersonalPlayerNotes:UnitPopup_ShowMenu(target, unit, menuList)
     end
     -- retrieve name and realm from wow api
     local name, realm = UnitName(unit)
+    if self:IsSecretUnit(name) or self:IsSecretUnit(realm) then
+        return
+    end
     -- if the unit is from the same realm then realm is empty, use current realm instead
     if realm == nil then
         realm = GetRealmName()
@@ -571,6 +589,302 @@ function PersonalPlayerNotes:UnitPopup_ShowMenu(target, unit, menuList)
 end
 
 --[[
+    Matches LFG API names to saved identities without guessing a Forever
+    surname or confusing identical character names on different realms.
+]]
+function PersonalPlayerNotes:FindLFGListedPlayer(fullName)
+    if self:IsSecretUnit(fullName) or type(fullName) ~= "string" or fullName == "" then
+        return nil
+    end
+    if self.IsWoWForever then
+        fullName = fullName:gsub("%-.*$", "")
+    end
+
+    local name, realm
+    if type(NameUtil) == "table" and type(NameUtil.SplitPlayerNameIntoParts) == "function" then
+        name, realm = NameUtil.SplitPlayerNameIntoParts(fullName)
+    else
+        name, realm = fullName:match("^([^-]+)%-(.+)$")
+    end
+    if self:IsSecretUnit(name) or self:IsSecretUnit(realm) then
+        return nil
+    end
+    if not name then
+        if self.IsWoWForever then
+            return nil
+        end
+        name, realm = fullName, GetRealmName()
+    end
+    if self:IsSecretUnit(realm) or type(realm) ~= "string" or realm == "" then
+        return nil
+    end
+
+    local player = self:GetListedPlayer(name, realm)
+    if player or self.IsWoWForever then
+        return player
+    end
+    local compactRealm = realm:gsub("[%s%-%.]", "")
+    for _, listedPlayer in ipairs(self:GetListedPlayers()) do
+        if listedPlayer.name == name and listedPlayer.realm:gsub("[%s%-%.]", "") == compactRealm then
+            return listedPlayer
+        end
+    end
+    return nil
+end
+
+--[[
+    Adds the same saved note/reason lines to unit and LFG tooltips. LFG
+    entries include the identity because a listing can contain several notes.
+]]
+function PersonalPlayerNotes:AddPlayerNoteToTooltip(tooltip, player, includeIdentity)
+    local reason = self:GetReasons()[player.reason]
+    if reason.reason == "None" and player.description == "" then
+        return false
+    end
+    tooltip:AddLine("\n")
+    if includeIdentity then
+        local separator = self.IsWoWForever and " " or "-"
+        tooltip:AddLine(L["PPN"] .. ": " .. player.name .. separator .. player.realm, 1, 1, 1, true)
+    end
+    tooltip:AddLine(
+        IconPrefix(reason.icon) .. reason.reason:gsub("None", ""),
+        reason.color.r or 1,
+        reason.color.g or 1,
+        reason.color.b or 1
+    )
+    tooltip:AddLine(
+        IconPrefix(player.icon) .. player.description,
+        player.color.r or 1,
+        player.color.g or 1,
+        player.color.b or 1,
+        includeIdentity or false
+    )
+    return true
+end
+
+--[[
+    Collects only identifiable, listed players. Search APIs may omit names
+    or restrict entire return values, so no member identity is inferred.
+]]
+local function GetLFGNote(self, player)
+    local reason = self:GetReasons()[player.reason]
+    local description = player.description or ""
+    local hasReason = reason
+        and reason.reason ~= ""
+        and reason.reason ~= "None"
+        and reason.reason ~= L["PPN_DEFAULT_REASON"]
+    if not hasReason and description == "" then
+        return nil
+    end
+    return { player = player, reason = hasReason and reason or nil, description = description }
+end
+
+function PersonalPlayerNotes:AddLFGNotesToTooltip(tooltip, players, contextPlayer, standalone)
+    local notes = {}
+    for _, player in ipairs(players) do
+        local note = GetLFGNote(self, player)
+        if note then
+            notes[#notes + 1] = note
+        end
+    end
+    if #notes == 0 then
+        return false
+    end
+    if standalone then
+        tooltip:SetText(L["PPN"], 1, 0.82, 0, 1, true)
+    else
+        tooltip:AddLine(" ")
+        tooltip:AddLine(L["PPN"], 1, 0.82, 0, true)
+    end
+    for index, note in ipairs(notes) do
+        local player = note.player
+        if index > 1 then
+            tooltip:AddLine(" ")
+        end
+        if #notes > 1 or player ~= contextPlayer then
+            local separator = self.IsWoWForever and " " or "-"
+            tooltip:AddLine(player.name .. separator .. player.realm, 1, 1, 1, true)
+        end
+        local reason = note.reason
+        if reason then
+            tooltip:AddLine(
+                IconPrefix(reason.icon) .. reason.reason,
+                reason.color.r or 1,
+                reason.color.g or 1,
+                reason.color.b or 1,
+                true
+            )
+        end
+        if note.description ~= "" then
+            tooltip:AddLine(
+                IconPrefix(player.icon) .. note.description,
+                player.color.r or 1,
+                player.color.g or 1,
+                player.color.b or 1,
+                true
+            )
+        end
+    end
+    return true
+end
+
+function PersonalPlayerNotes:GetLFGListedPlayers(resultID)
+    local players, seen = {}, {}
+    if self:IsSecretUnit(resultID) or type(resultID) ~= "number" then
+        return players
+    end
+    local info = C_LFGList.GetSearchResultInfo(resultID)
+    if self:IsSecretUnit(info) or type(info) ~= "table" then
+        return players
+    end
+    local function Add(fullName)
+        local player = self:FindLFGListedPlayer(fullName)
+        if player and not seen[player] and GetLFGNote(self, player) then
+            seen[player] = true
+            players[#players + 1] = player
+        end
+        return player
+    end
+    local leader = Add(info.leaderName)
+    if type(C_LFGList.GetSearchResultLeaderInfo) == "function" then
+        local leaderInfo = C_LFGList.GetSearchResultLeaderInfo(resultID)
+        if not self:IsSecretUnit(leaderInfo) and type(leaderInfo) == "table" then
+            local player = Add(leaderInfo.name)
+            leader = leader or player
+        end
+    end
+    local numMembers = info.numMembers
+    if
+        not self:IsSecretUnit(numMembers)
+        and type(numMembers) == "number"
+        and type(C_LFGList.GetSearchResultPlayerInfo) == "function"
+    then
+        for memberIndex = 1, numMembers do
+            local memberInfo = C_LFGList.GetSearchResultPlayerInfo(resultID, memberIndex)
+            if not self:IsSecretUnit(memberInfo) and type(memberInfo) == "table" then
+                Add(memberInfo.name)
+            end
+        end
+    end
+    return players, leader
+end
+
+function PersonalPlayerNotes:AddLFGSearchTooltipNotes(tooltip, resultID)
+    if not self.db.profile.lfgNotes then
+        return
+    end
+    local players, leader = self:GetLFGListedPlayers(resultID)
+    if self:AddLFGNotesToTooltip(tooltip, players, leader) then
+        tooltip:Show()
+    end
+end
+
+function PersonalPlayerNotes:AddLFGApplicantTooltipNotes(member)
+    if not self.db.profile.lfgNotes then
+        return
+    end
+    if not GameTooltip:IsOwned(member) then
+        return
+    end
+    local applicantID, memberIndex = member:GetParent().applicantID, member.memberIdx
+    if self:IsSecretUnit(applicantID) or self:IsSecretUnit(memberIndex) then
+        return
+    end
+    if type(applicantID) ~= "number" or type(memberIndex) ~= "number" then
+        return
+    end
+    local fullName = C_LFGList.GetApplicantMemberInfo(applicantID, memberIndex)
+    local player = self:FindLFGListedPlayer(fullName)
+    if player and self:AddLFGNotesToTooltip(GameTooltip, { player }, player) then
+        GameTooltip:Show()
+    end
+end
+
+function PersonalPlayerNotes:ShowLFGBrowseNotes(owner, resultID)
+    if self.lfgNotesTooltip then
+        self.lfgNotesTooltip:Hide()
+    end
+    if not self.db.profile.lfgNotes then
+        return
+    end
+    local players, leader = self:GetLFGListedPlayers(resultID)
+    if #players == 0 then
+        return
+    end
+    local width = owner:GetWidth()
+    local ownerScale, parentScale = owner:GetEffectiveScale(), UIParent:GetEffectiveScale()
+    if self:IsSecretUnit(width) or type(width) ~= "number" or width <= 0 then
+        return
+    end
+    if self:IsSecretUnit(ownerScale) or type(ownerScale) ~= "number" or ownerScale <= 0 then
+        return
+    end
+    if self:IsSecretUnit(parentScale) or type(parentScale) ~= "number" or parentScale <= 0 then
+        return
+    end
+    if not self.lfgNotesTooltip then
+        self.lfgNotesTooltip =
+            CreateFrame("GameTooltip", "PersonalPlayerNotesLFGTooltip", UIParent, "GameTooltipTemplate")
+        self.lfgNotesTooltip:SetClampedToScreen(true)
+    end
+    local tooltip = self.lfgNotesTooltip
+    tooltip:SetOwner(owner, "ANCHOR_NONE")
+    tooltip:ClearLines()
+    tooltip:ClearAllPoints()
+    tooltip:SetPoint("TOPRIGHT", owner, "BOTTOMRIGHT", 0, -4)
+    tooltip:SetScale(ownerScale / parentScale)
+    tooltip:SetPadding(0, 0)
+    if self:AddLFGNotesToTooltip(tooltip, players, leader, true) then
+        tooltip:SetMinimumWidth(width, true)
+        tooltip:Show()
+        tooltip:SetWidth(width)
+    end
+    if not self:IsHooked(owner, "OnHide") then
+        self:SecureHookScript(owner, "OnHide", function()
+            tooltip:Hide()
+        end)
+    end
+end
+
+--[[
+    Blizzard loads the Retail and Vanilla-style group finders separately.
+    Probe again after addon loads, and secure-hook only functions present.
+]]
+function PersonalPlayerNotes:RegisterLFGTooltipHooks()
+    if type(C_LFGList) ~= "table" then
+        return
+    end
+    if
+        type(C_LFGList.GetApplicantMemberInfo) == "function"
+        and type(_G.LFGListApplicantMember_OnEnter) == "function"
+        and not self:IsHooked("LFGListApplicantMember_OnEnter")
+    then
+        self:SecureHook("LFGListApplicantMember_OnEnter", function(member)
+            self:AddLFGApplicantTooltipNotes(member)
+        end)
+    end
+    if type(C_LFGList.GetSearchResultInfo) ~= "function" then
+        return
+    end
+    if
+        type(_G.LFGListUtil_SetSearchEntryTooltip) == "function"
+        and not self:IsHooked("LFGListUtil_SetSearchEntryTooltip")
+    then
+        self:SecureHook("LFGListUtil_SetSearchEntryTooltip", function(tooltip, resultID)
+            self:AddLFGSearchTooltipNotes(tooltip, resultID)
+        end)
+    end
+    if
+        type(_G.LFGBrowseSearchEntryTooltip_UpdateAndShow) == "function"
+        and not self:IsHooked("LFGBrowseSearchEntryTooltip_UpdateAndShow")
+    then
+        self:SecureHook("LFGBrowseSearchEntryTooltip_UpdateAndShow", function(tooltip, resultID)
+            self:ShowLFGBrowseNotes(tooltip, resultID)
+        end)
+    end
+end
+
+--[[
     Tooltip hook body, registered from OnEnable() via
     TooltipDataProcessor.AddTooltipPostCall() or GameTooltip's OnTooltipSetUnit
     script. Called with the real tooltip frame as `self`. Adds reason/note
@@ -619,19 +933,7 @@ function PersonalPlayerNotes:GameTooltip()
     )
 
     -- Tooltip
-    if not (_reason.reason == "None" and _listedPlayer.description == "") then
-        local reasonText = IconPrefix(_reason.icon) .. _reason.reason:gsub("None", "")
-        local noteText = IconPrefix(_listedPlayer.icon) .. _listedPlayer.description
-        self:AddLine("\n")
-        self:AddLine(reasonText, _reason.color.r or 1, _reason.color.g or 1, _reason.color.b or 1)
-        self:AddLine(
-            noteText,
-            _listedPlayer.color.r or 1,
-            _listedPlayer.color.g or 1,
-            _listedPlayer.color.b or 1,
-            false
-        )
-    end
+    PersonalPlayerNotes:AddPlayerNoteToTooltip(self, listedPlayer)
 
     -- Alert
     local alert = PersonalPlayerNotes.db.profile.alert

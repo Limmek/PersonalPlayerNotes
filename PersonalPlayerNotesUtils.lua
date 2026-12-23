@@ -218,13 +218,26 @@ local HEIGHT_SAFETY_MARGIN = 12
     close, fills its container, and hides the (unused) status bar text/frame.
     Callers are expected to still call :SetTitle() before showing it.
 ]]
-function PersonalPlayerNotes:AceGUIDefaults()
+function PersonalPlayerNotes:AceGUIDefaults(escapeName)
     local aceGUI = LibStub("AceGUI-3.0"):Create("Frame")
     -- Hide BEFORE registering OnClose: :Hide() fires OnClose synchronously,
     -- and an already-registered release callback would release this
     -- brand-new widget before the caller gets to configure/show it.
     aceGUI:Hide()
+    local frameName = escapeName or personalPlayerNotes .. "Dialog"
+    _G[frameName] = aceGUI.frame
+    local registered = false
+    for _, name in ipairs(UISpecialFrames) do
+        if name == frameName then
+            registered = true
+            break
+        end
+    end
+    if not registered then
+        table.insert(UISpecialFrames, frameName)
+    end
     aceGUI:SetCallback("OnClose", function(widget)
+        _G[frameName] = nil
         aceGUI:Release()
     end)
     aceGUI:SetLayout("Fill")
@@ -296,7 +309,7 @@ end
 function PersonalPlayerNotes:ResizeDialogToContent(appName, frame)
     local scrollChild = frame.children and frame.children[1]
     local content = scrollChild and scrollChild.content
-    if not content then
+    if not content or type(scrollChild.FixScroll) ~= "function" then
         return
     end
     frame:SetHeight(PersonalPlayerNotes.MAX_DIALOG_HEIGHT)
@@ -340,7 +353,7 @@ function PersonalPlayerNotes:OpenDialog(appName)
     local frame = self.customDialogFrames[appName]
     if not frame then
         local addedPlayer = appName == "PersonalPlayerNotesSettings Listed_Players" and self.playerBeingAdded
-        frame = self:AceGUIDefaults()
+        frame = self:AceGUIDefaults(appName)
         frame:SetCallback("OnClose", function(widget)
             if PersonalPlayerNotes.customDialogFrames[appName] == widget then
                 PersonalPlayerNotes.customDialogFrames[appName] = nil
@@ -348,6 +361,7 @@ function PersonalPlayerNotes:OpenDialog(appName)
                     PersonalPlayerNotes.playerBeingAdded = nil
                 end
             end
+            _G[appName] = nil
             widget:Release()
         end)
         self.customDialogFrames[appName] = frame
