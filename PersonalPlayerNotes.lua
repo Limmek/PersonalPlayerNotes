@@ -679,7 +679,7 @@ local function GetLFGNote(self, player)
     return { player = player, reason = hasReason and reason or nil, description = description }
 end
 
-function PersonalPlayerNotes:AddLFGNotesToTooltip(tooltip, players, contextPlayer, standalone)
+function PersonalPlayerNotes:AddLFGNotesToTooltip(tooltip, players, contextPlayer, standalone, classes)
     local notes = {}
     for _, player in ipairs(players) do
         local note = GetLFGNote(self, player)
@@ -703,7 +703,23 @@ function PersonalPlayerNotes:AddLFGNotesToTooltip(tooltip, players, contextPlaye
         end
         if #notes > 1 or player ~= contextPlayer then
             local separator = self.IsWoWForever and " " or "-"
-            tooltip:AddLine(player.name .. separator .. player.realm, 1, 1, 1, true)
+            local class = classes and classes[player]
+            local color
+            if
+                self.db.profile.lfgClassColors
+                and not self:IsSecretUnit(class)
+                and type(class) == "string"
+                and type(RAID_CLASS_COLORS) == "table"
+            then
+                color = RAID_CLASS_COLORS[class]
+            end
+            tooltip:AddLine(
+                player.name .. separator .. player.realm,
+                color and color.r or 1,
+                color and color.g or 1,
+                color and color.b or 1,
+                true
+            )
         end
         local reason = note.reason
         if reason then
@@ -729,7 +745,7 @@ function PersonalPlayerNotes:AddLFGNotesToTooltip(tooltip, players, contextPlaye
 end
 
 function PersonalPlayerNotes:GetLFGListedPlayers(resultID)
-    local players, seen = {}, {}
+    local players, seen, classes = {}, {}, {}
     if self:IsSecretUnit(resultID) or type(resultID) ~= "number" then
         return players
     end
@@ -737,8 +753,11 @@ function PersonalPlayerNotes:GetLFGListedPlayers(resultID)
     if self:IsSecretUnit(info) or type(info) ~= "table" then
         return players
     end
-    local function Add(fullName)
+    local function Add(fullName, class)
         local player = self:FindLFGListedPlayer(fullName)
+        if player and not self:IsSecretUnit(class) and type(class) == "string" then
+            classes[player] = class
+        end
         if player and not seen[player] and GetLFGNote(self, player) then
             seen[player] = true
             players[#players + 1] = player
@@ -749,7 +768,7 @@ function PersonalPlayerNotes:GetLFGListedPlayers(resultID)
     if type(C_LFGList.GetSearchResultLeaderInfo) == "function" then
         local leaderInfo = C_LFGList.GetSearchResultLeaderInfo(resultID)
         if not self:IsSecretUnit(leaderInfo) and type(leaderInfo) == "table" then
-            local player = Add(leaderInfo.name)
+            local player = Add(leaderInfo.name, leaderInfo.classFilename)
             leader = leader or player
         end
     end
@@ -762,19 +781,19 @@ function PersonalPlayerNotes:GetLFGListedPlayers(resultID)
         for memberIndex = 1, numMembers do
             local memberInfo = C_LFGList.GetSearchResultPlayerInfo(resultID, memberIndex)
             if not self:IsSecretUnit(memberInfo) and type(memberInfo) == "table" then
-                Add(memberInfo.name)
+                Add(memberInfo.name, memberInfo.classFilename)
             end
         end
     end
-    return players, leader
+    return players, leader, classes
 end
 
 function PersonalPlayerNotes:AddLFGSearchTooltipNotes(tooltip, resultID)
     if not self.db.profile.lfgNotes then
         return
     end
-    local players, leader = self:GetLFGListedPlayers(resultID)
-    if self:AddLFGNotesToTooltip(tooltip, players, leader) then
+    local players, leader, classes = self:GetLFGListedPlayers(resultID)
+    if self:AddLFGNotesToTooltip(tooltip, players, leader, false, classes) then
         tooltip:Show()
     end
 end
@@ -793,10 +812,16 @@ function PersonalPlayerNotes:AddLFGApplicantTooltipNotes(member)
     if type(applicantID) ~= "number" or type(memberIndex) ~= "number" then
         return
     end
-    local fullName = C_LFGList.GetApplicantMemberInfo(applicantID, memberIndex)
+    local fullName, class = C_LFGList.GetApplicantMemberInfo(applicantID, memberIndex)
     local player = self:FindLFGListedPlayer(fullName)
-    if player and self:AddLFGNotesToTooltip(GameTooltip, { player }, player) then
-        GameTooltip:Show()
+    if player then
+        local classes = {}
+        if not self:IsSecretUnit(class) and type(class) == "string" then
+            classes[player] = class
+        end
+        if self:AddLFGNotesToTooltip(GameTooltip, { player }, player, false, classes) then
+            GameTooltip:Show()
+        end
     end
 end
 
@@ -807,7 +832,7 @@ function PersonalPlayerNotes:ShowLFGBrowseNotes(owner, resultID)
     if not self.db.profile.lfgNotes then
         return
     end
-    local players, leader = self:GetLFGListedPlayers(resultID)
+    local players, leader, classes = self:GetLFGListedPlayers(resultID)
     if #players == 0 then
         return
     end
@@ -834,7 +859,7 @@ function PersonalPlayerNotes:ShowLFGBrowseNotes(owner, resultID)
     tooltip:SetPoint("TOPRIGHT", owner, "BOTTOMRIGHT", 0, -4)
     tooltip:SetScale(ownerScale / parentScale)
     tooltip:SetPadding(0, 0)
-    if self:AddLFGNotesToTooltip(tooltip, players, leader, true) then
+    if self:AddLFGNotesToTooltip(tooltip, players, leader, true, classes) then
         tooltip:SetMinimumWidth(width, true)
         tooltip:Show()
         tooltip:SetWidth(width)

@@ -78,6 +78,9 @@ L["PPN_SETTINGS_CONTEXT_MENU_CHAT_DESC"] =
 L["PPN_SETTINGS_GROUP_FINDER"] = "队伍查找器"
 L["PPN_SETTINGS_LFG_NOTES"] = "显示队伍查找器备注"
 L["PPN_SETTINGS_LFG_NOTES_DESC"] = "在支持的队伍查找器提示中显示已保存的分类和备注。"
+L["PPN_SETTINGS_LFG_CLASS_COLORS"] = "按职业颜色显示玩家姓名"
+L["PPN_SETTINGS_LFG_CLASS_COLORS_DESC"] =
+    "在队伍查找器备注中使用职业颜色显示玩家姓名；无法读取职业信息时显示为白色。"
 
 L["PPN_SETTINGS_ALERT"] = "提示音"
 L["PPN_SETTINGS_ALERT_DESC"] = "配置当发现已关注的玩家时播放的提示音"

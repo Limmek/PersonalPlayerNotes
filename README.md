@@ -85,6 +85,8 @@ The minimap button also responds directly to clicks (hover it in-game for the sa
 
 Group Finder notes are enabled by default. Use **Show Group Finder notes** in **Options > Group Finder** (`/ppno`) to turn them on or off on any supported client. Changes take effect without reloading; turning them off also hides an open notes panel.
 
+**Class-colored player names**, in the same tab, is enabled by default and colors displayed player names using their class. Turn it off for white names. Missing or restricted class information also falls back to white; reason and description colors are unchanged.
+
 On Retail and Mists of Pandaria Classic, saved reasons and notes appear in the existing tooltip when you hover over a premade-group applicant or listing. This includes Mythic+ groups on Retail and raid groups where the client exposes them. A listing shows notes for its leader and any members whose names the client makes available. Applicants are checked individually, including members applying together.
 
 In the Vanilla-style browser used by Classic Era, TBC Anniversary, and WoW: Forever, notes appear in a separate panel below the Group Finder's group tooltip. It matches the original tooltip's width and scale, with a gold **Personal Player Notes** heading and separate reason and description rows. Multiple noted players have individual name blocks; empty fields are omitted. This leaves Blizzard's tooltip unchanged and keeps the normal right-hand position available for addons such as AOTC. Matching uses the player's name and realm, or first name and surname on Forever.

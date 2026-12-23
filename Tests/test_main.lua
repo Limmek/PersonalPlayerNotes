@@ -235,6 +235,7 @@ local function freshGameTooltipAddon()
     addon.db = {
         profile = {
             lfgNotes = true,
+            lfgClassColors = true,
             icon = "Interface\\AddOns\\PersonalPlayerNotes\\Images\\icon.png",
             listedPlayer = {},
             reasons = { { id = 1, reason = "Ninja looter", color = { r = 1, g = 0, b = 0 }, alert = true } },
@@ -393,6 +394,120 @@ do
     _G.issecretvalue = nil
     info = nil
     check("LFG skips results removed while hovering", #addon:GetLFGListedPlayers(42), 0)
+    _G.C_LFGList = nil
+end
+
+do
+    local addon = freshGameTooltipAddon()
+    local player = addon.db.profile.listedPlayers[1]
+    local other = bootstrap.freshProfile(addon).listedPlayers[1]
+    other.id, other.name, other.realm = 2, "Jaina", "Theramore"
+    other.description = "Helpful healer"
+    addon.db.profile.listedPlayers[2] = other
+    local previousColors, previousSecretValue = _G.RAID_CLASS_COLORS, _G.issecretvalue
+    local secretClass = "RESTRICTED_CLASS"
+    _G.RAID_CLASS_COLORS = setmetatable({
+        WARRIOR = { r = 0.78, g = 0.61, b = 0.43 },
+        MAGE = { r = 0.25, g = 0.78, b = 0.92 },
+    }, {
+        __index = function(_, key)
+            assert(key ~= secretClass, "A secret class must never index the class-color table")
+        end,
+    })
+    local leaderClass, memberClass = "WARRIOR", "MAGE"
+    local hideMemberClass = false
+    _G.C_LFGList = {
+        GetSearchResultInfo = function()
+            return { leaderName = "Thrall-Frostmourne", numMembers = 2 }
+        end,
+        GetSearchResultLeaderInfo = function()
+            return { name = "Thrall-Frostmourne", classFilename = leaderClass }
+        end,
+        GetSearchResultPlayerInfo = function(_, memberIndex)
+            if memberIndex == 1 then
+                return { name = "Thrall-Frostmourne" }
+            end
+            return { name = "Jaina-Theramore", classFilename = not hideMemberClass and memberClass or nil }
+        end,
+    }
+    local players, leader, classes = addon:GetLFGListedPlayers(42)
+    check("LFG exposes transient class data separately from saved players", type(classes), "table")
+    if classes then
+        check("LFG collects the leader's class from leader info", classes[player], "WARRIOR")
+        check("LFG collects another member's class from member info", classes[other], "MAGE")
+    end
+    local tooltip = newFakeTooltip()
+    local function Render(classData)
+        addon:AddLFGNotesToTooltip(tooltip, players, leader, true, classData)
+    end
+    local knownClasses = { [player] = "WARRIOR", [other] = "MAGE" }
+    Render(knownClasses)
+    check("Class colors apply to the first player's name", tooltip.calls[2].g, 0.61)
+    check("Class colors apply to the other player's name", tooltip.calls[6].b, 0.92)
+    check("Class colors leave the gold panel title unchanged", tooltip.calls[1].g, 0.82)
+    check("Class colors leave the reason color unchanged", tooltip.calls[3].g, 0)
+    check("Class colors leave the description color unchanged", tooltip.calls[4].g, 1)
+    local search = newFakeTooltip()
+    search.Show = function() end
+    addon:AddLFGSearchTooltipNotes(search, 42)
+    check("The listing callback forwards class colors to the leader name", search.calls[3].g, 0.61)
+    check("The listing callback forwards class colors to another member name", search.calls[7].b, 0.92)
+
+    local previousUIParent = _G.UIParent
+    _G.UIParent = {
+        GetEffectiveScale = function()
+            return 1
+        end,
+    }
+    local panel = newFakeTooltip()
+    panel.Hide = function() end
+    panel.Show = function() end
+    panel.ClearLines = function() end
+    panel.SetOwner = function() end
+    panel.ClearAllPoints = function() end
+    panel.SetPoint = function() end
+    addon.lfgNotesTooltip = panel
+    addon.IsHooked = function()
+        return true
+    end
+    addon:ShowLFGBrowseNotes({
+        GetWidth = function()
+            return 240
+        end,
+        GetEffectiveScale = function()
+            return 1
+        end,
+    }, 42)
+    check("The standalone browser panel uses the leader's class color", panel.calls[2].g, 0.61)
+    check("The standalone browser panel uses another member's class color", panel.calls[6].b, 0.92)
+    addon.lfgNotesTooltip = nil
+    _G.UIParent = previousUIParent
+
+    addon.db.profile.lfgClassColors = false
+    Render(knownClasses)
+    check("Disabling class colors restores white names", tooltip.calls[2].g, 1)
+    check("Disabling class colors keeps all noted players visible", #tooltip.calls, 8)
+    addon.db.profile.lfgClassColors = true
+    Render({ [player] = "UNKNOWN_CLASS" })
+    check("Unknown classes use white names", tooltip.calls[2].g, 1)
+    check("Missing classes use white names", tooltip.calls[6].b, 1)
+    _G.issecretvalue = function(value)
+        return value == secretClass
+    end
+    Render({ [player] = secretClass })
+    check("Secret classes are not used for name-color lookups", tooltip.calls[2].g, 1)
+    leaderClass = secretClass
+    hideMemberClass = true
+    local _, _, hiddenClasses = addon:GetLFGListedPlayers(42)
+    if hiddenClasses then
+        check("Secret leader classes are excluded from transient data", hiddenClasses[player], nil)
+        check("Unavailable member classes are excluded from transient data", hiddenClasses[other], nil)
+    end
+    _G.RAID_CLASS_COLORS = nil
+    Render(knownClasses)
+    check("A missing class-color table safely falls back to white", tooltip.calls[2].g, 1)
+    check("LFG class colors do not add fields to saved player records", player.classFilename, nil)
+    _G.RAID_CLASS_COLORS, _G.issecretvalue = previousColors, previousSecretValue
     _G.C_LFGList = nil
 end
 

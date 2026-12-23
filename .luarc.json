@@ -83,6 +83,7 @@
             "UnitFullName",
             "GetRealmName",
             "NameUtil",
+            "RAID_CLASS_COLORS",
             "issecretvalue",
             "HideUIPanel",
             "IsShiftKeyDown",

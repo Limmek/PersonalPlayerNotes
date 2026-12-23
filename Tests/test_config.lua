@@ -38,6 +38,7 @@ do
     check("defaults.minimap.hide starts false", profile.minimap.hide, false)
     check("defaults.minimap.minimapPos starts at 240", profile.minimap.minimapPos, 240)
     check("Group Finder notes are enabled by default", profile.lfgNotes, true)
+    check("Group Finder class-colored names are enabled by default", profile.lfgClassColors, true)
     check("defaults.alert.delay starts at 10", profile.alert.delay, 10)
     check("defaults.alert.enabled starts true", profile.alert.enabled, true)
     check("defaults.alert.sessionOnly starts false", profile.alert.sessionOnly, false)
@@ -150,6 +151,34 @@ do
         PersonalPlayerNotes[option.set](PersonalPlayerNotes, { "lfgNotes", "enabled" }, true)
         check("The Group Finder notes option saves On", PersonalPlayerNotes.db.profile.lfgNotes, true)
         check("Enabling Group Finder notes does not hide the panel", hidden, 1)
+        PersonalPlayerNotes.lfgNotesTooltip = nil
+    end
+    local classOption = group.args.classColors
+    check("The Group Finder tab includes a class-colored names toggle", type(classOption), "table")
+    if classOption then
+        check("Class-colored names use the existing toggle control", classOption.type, "toggle")
+        check(
+            "The class-color toggle reads the default",
+            PersonalPlayerNotes[classOption.get](PersonalPlayerNotes),
+            true
+        )
+        local hidden = 0
+        PersonalPlayerNotes.lfgNotesTooltip = {
+            Hide = function()
+                hidden = hidden + 1
+            end,
+        }
+        PersonalPlayerNotes[classOption.set](PersonalPlayerNotes, { "lfgNotes", "classColors" }, false)
+        check("The class-color option saves Off", PersonalPlayerNotes.db.profile.lfgClassColors, false)
+        check("The class-color getter reads Off", PersonalPlayerNotes[classOption.get](PersonalPlayerNotes), false)
+        check("Changing name colors hides stale rendered notes", hidden, 1)
+        check(
+            "Turning name colors off leaves Group Finder notes enabled",
+            PersonalPlayerNotes.db.profile.lfgNotes,
+            true
+        )
+        PersonalPlayerNotes[classOption.set](PersonalPlayerNotes, { "lfgNotes", "classColors" }, true)
+        check("The class-color option saves On", PersonalPlayerNotes.db.profile.lfgClassColors, true)
         PersonalPlayerNotes.lfgNotesTooltip = nil
     end
 end

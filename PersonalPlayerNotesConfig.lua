@@ -171,6 +171,7 @@ PersonalPlayerNotes.defaults = {
         debug = false,
         minimap = { hide = false, minimapPos = 240 },
         lfgNotes = true,
+        lfgClassColors = true,
         -- Controls which right-click locations show the Add/Edit menu
         -- entry. Blizzard tags menus by the unit's *relationship* to the
         -- player, not by frame, so e.g. `party` also covers the Target/
@@ -503,6 +504,15 @@ PersonalPlayerNotes.options = {
                         desc = L["PPN_SETTINGS_LFG_NOTES_DESC"],
                         get = "GetLFGNotes",
                         set = "SetLFGNotes",
+                    },
+                    classColors = {
+                        type = "toggle",
+                        order = 2,
+                        width = "full",
+                        name = L["PPN_SETTINGS_LFG_CLASS_COLORS"],
+                        desc = L["PPN_SETTINGS_LFG_CLASS_COLORS_DESC"],
+                        get = "GetLFGClassColors",
+                        set = "SetLFGClassColors",
                     },
                 },
             },
@@ -1150,6 +1160,17 @@ end
 function PersonalPlayerNotes:SetLFGNotes(info, value)
     self.db.profile.lfgNotes = value
     if not value and self.lfgNotesTooltip then
+        self.lfgNotesTooltip:Hide()
+    end
+end
+
+function PersonalPlayerNotes:GetLFGClassColors(info)
+    return self.db.profile.lfgClassColors
+end
+
+function PersonalPlayerNotes:SetLFGClassColors(info, value)
+    self.db.profile.lfgClassColors = value
+    if self.lfgNotesTooltip then
         self.lfgNotesTooltip:Hide()
     end
 end

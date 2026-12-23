@@ -75,6 +75,9 @@ L["PPN_SETTINGS_CONTEXT_MENU_CHAT_DESC"] =
 L["PPN_SETTINGS_GROUP_FINDER"] = "Group Finder"
 L["PPN_SETTINGS_LFG_NOTES"] = "Show Group Finder notes"
 L["PPN_SETTINGS_LFG_NOTES_DESC"] = "Show saved reasons and notes in supported Group Finder tooltips."
+L["PPN_SETTINGS_LFG_CLASS_COLORS"] = "Class-colored player names"
+L["PPN_SETTINGS_LFG_CLASS_COLORS_DESC"] =
+    "Use class colors for player names in Group Finder notes. Names without readable class data use white text."
 
 L["PPN_SETTINGS_ALERT"] = "Alert"
 L["PPN_SETTINGS_ALERT_DESC"] = "Alert when a listed player is found."

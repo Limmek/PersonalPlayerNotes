@@ -89,6 +89,7 @@ read_globals = {
     "UnitFullName",
     "GetRealmName",
     "NameUtil",
+    "RAID_CLASS_COLORS",
 
     -- Secret values (Patch 12.0.0+): detects unit tokens that can't be
     -- inspected by insecure addon code (e.g. world cursor tooltips).
