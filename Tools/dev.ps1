@@ -302,6 +302,8 @@ Install a Subversion CLI (for example Slik Subversion) so the packager can fetch
     if (-not (Test-Path -LiteralPath $PackageZip -PathType Leaf)) {
         throw "The packager did not create the expected development archive: $PackageZip"
     }
+    # Windows PowerShell 5.1 needs both: ZipArchiveMode is in the first, ZipFile in the second.
+    Add-Type -AssemblyName System.IO.Compression
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $Utf8 = New-Object System.Text.UTF8Encoding($false)
     $Archive = [System.IO.Compression.ZipFile]::Open($PackageZip, [System.IO.Compression.ZipArchiveMode]::Update)

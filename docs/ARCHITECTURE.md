@@ -33,7 +33,7 @@ Each file starts with `local personalPlayerNotes = ...` (the addon folder name p
 |------|----------------|
 | [PersonalPlayerNotes.lua](../PersonalPlayerNotes.lua) | `OnInitialize`, `OnEnable`, `OnDisable`, `LoadConfig`; slash commands; Shitlist migration (`GetOldConfigData`); unit context menus (`DropDownMenuInitialize`, `UnitPopup_ShowMenu`); unit/LFG tooltip lines and alerts (`GameTooltip`, `AddPlayerNoteToTooltip`, `RegisterLFGTooltipHooks`, `AlertDelayTimer`); minimap button (`MiniMapIcon`); `IsRetail`, `IsWoWForever` |
 | [PersonalPlayerNotesUtils.lua](../PersonalPlayerNotesUtils.lua) | `HasModern*API` feature detection, `IsSecretUnit`, `OpenBlizzardOptions`, `ParseLegacyPlayerKey`, `SCHEMA_VERSION` and `MigrateSavedVariablesSchema`, `.toc` metadata getters, dialog sizing and `OpenDialog`/`CloseAllDialogs`/`RefreshDialog`, `Print`/`PrintDebug` |
-| [PersonalPlayerNotesConfig.lua](../PersonalPlayerNotesConfig.lua) | `defaults`, `options` (`Info`, `Settings`, `Reasons`, `ListedPlayers`), every `Get*`/`Set*` accessor, sound and icon management, the icon picker |
+| [PersonalPlayerNotesConfig.lua](../PersonalPlayerNotesConfig.lua) | `defaults`, `options` (`Info`, `Settings`, `Reasons`, `ListedPlayers`), every `Get*`/`Set*` accessor, sound, icon and font management, the icon picker |
 | [Locales/](../Locales/) | All user-visible strings as `L["PPN_..."]` |
 | [ChangelogManifest.lua](../ChangelogManifest.lua) | Generated from [changelog.txt](../changelog.txt); do not edit |
 
@@ -74,14 +74,18 @@ Defaults are `PersonalPlayerNotes.defaults.profile` in `PersonalPlayerNotesConfi
 | `lfgClassColors` | Whether displayed Group Finder player names use class colors; defaults to `true` |
 | `alert` | `{ enabled, delay, sessionOnly, sound, customSounds, newCustomSound, last, centerScreen, fadeIn, hold, fadeOut, screenFlash, messageOffsetX, messageOffsetY }` |
 | `customIcons`, `newCustomIcon`, `customIconSelected` | User-added icon filenames and their input/selection state |
+| `customFonts`, `newCustomFont`, `customFontSelected` | User-added font filenames in `Fonts/` and their input/selection state |
 | `reasons` | Array of `{ id, reason, color, alert, sound?, icon? }`; entry 1 is the protected default "None" |
 | `listedPlayers` | Array of `{ id, name, realm, reason, description, color, alert, sound?, icon?, centerScreen?, screenFlash? }` |
 | `reason`, `listedPlayer` | Scratch "mirror" objects holding the entry currently selected in the options UI |
+| `tooltip*Font/Size` | Global unit-tooltip font type and size for reasons and descriptions; `0` stores inherited size while the slider displays the default tooltip text size; Blizzard controls the player name |
+| `lfg*Font/Size` | Global LFG-view font type and size for player names, reasons, and descriptions; `0` stores inherited size while the slider displays the default tooltip text size |
 
 Notes that are easy to get wrong:
 
 - The `reason` and `listedPlayer` mirrors are copied onto the stored entry by the setters. `SetListedPlayerRealm`/`SetListedPlayerName` copy every mirror field, so a test or caller must populate the whole mirror first.
 - `alert.last` and `alert.newCustomSound`-style fields are runtime or input state stored in the profile.
+- A `*Font` value is `"inherit"`, a key from the client language's list in `PersonalPlayerNotesConfig.lua` (`LATIN_FONTS` or `FONTS_BY_LOCALE`, chosen by `GetLocale()`), or a filename from `customFonts`. A key the current client does not offer is shown and rendered as inherited but stays saved. `Fonts/Inter-Black.ttf` ships with the addon as `inter`; the copyright and license link its license requires are in the font's own metadata, so do not strip it.
 - A player is identified by the exact `name` and `realm` strings. On WoW: Forever the two input fields are labelled First Name and Last Name instead of Player Name and Realm (`IsWoWForever`); the stored fields stay `name` and `realm`.
 
 ### Alert behavior
@@ -98,7 +102,7 @@ The alert label uses the top of the Blizzard raid-warning frame when available, 
 
 ## Options and windows
 
-`PersonalPlayerNotes.options` holds four AceConfig tables: `Info` (commands, about, changelog), `Settings` (Minimap, Context Menu, Group Finder, Alert, and Custom Icons tabs), `Reasons` and `ListedPlayers`. Settings uses `childGroups = "tab"` with non-inline top-level groups; nested control rows retain their inline layout. Option `get`/`set` handlers are method names on the addon; generic handlers such as `GetAlert`, `GetContextMenu` use `info[#info]` (the option's key) as the profile field name, so a new option needs a defaults entry and an option table entry with the same key.
+`PersonalPlayerNotes.options` holds four AceConfig tables: `Info` (commands, about, changelog), `Settings` (Minimap, Context Menu, Group Finder, Tooltip Text, Alert, and Custom Icons tabs), `Reasons` and `ListedPlayers`. Settings uses `childGroups = "tab"` with non-inline top-level groups; nested control rows retain their inline layout. Option `get`/`set` handlers are method names on the addon; generic handlers such as `GetAlert`, `GetContextMenu` use `info[#info]` (the option's key) as the profile field name, so a new option needs a defaults entry and an option table entry with the same key.
 
 The addon opens `Settings`, `Reasons` and `Listed_Players` in its own AceGUI frames (`AceGUIDefaults`, `OpenDialog`) instead of letting AceConfigDialog create bare frames. Window widths come from `DIALOG_WIDTH_UNITS`. `ResizeDialogToContent` fits ScrollFrame-backed windows to their content; tabbed Options retain the available frame height and use AceConfig's internal scrolling without calling ScrollFrame-only methods on the TabGroup. The size constants were tuned in game; do not change them without testing in a client.
 

@@ -55,6 +55,7 @@ read_globals = {
     -- Client/build identification
     "WOW_PROJECT_ID",
     "WOW_PROJECT_MAINLINE",
+    "GetLocale",
 
     -- Modern namespaced APIs
     "C_AddOns",

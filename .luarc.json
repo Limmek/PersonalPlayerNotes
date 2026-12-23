@@ -71,6 +71,7 @@
             "tremove",
             "WOW_PROJECT_ID",
             "WOW_PROJECT_MAINLINE",
+            "GetLocale",
             "C_AddOns",
             "C_UI",
             "C_LFGList",

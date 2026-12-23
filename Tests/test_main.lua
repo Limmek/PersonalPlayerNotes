@@ -236,6 +236,7 @@ local function freshGameTooltipAddon()
         profile = {
             lfgNotes = true,
             lfgClassColors = true,
+            customFonts = {},
             icon = "Interface\\AddOns\\PersonalPlayerNotes\\Images\\icon.png",
             listedPlayer = {},
             reasons = { { id = 1, reason = "Ninja looter", color = { r = 1, g = 0, b = 0 }, alert = true } },
@@ -256,6 +257,206 @@ local function freshGameTooltipAddon()
     addon.ScheduleTimer = function() end
     addon.PlayAlertSoundEffect = function() end
     return addon
+end
+
+do
+    local addon = freshGameTooltipAddon()
+    addon.db.profile.tooltipReasonFont = "arial"
+    addon.db.profile.tooltipReasonSize = 17
+    addon.db.profile.tooltipDescriptionSize = 14
+    local lines = {}
+    local unrelated = {
+        GetObjectType = function()
+            return "FontString"
+        end,
+        SetFont = function() end,
+    }
+    local tooltip = {
+        GetName = function()
+            return "PPNFontTestTooltip"
+        end,
+        NumLines = function()
+            return #lines
+        end,
+        GetRegions = function()
+            return unrelated
+        end,
+        AddLine = function(_, text)
+            local line = {
+                text = text,
+                GetFont = function()
+                    return "existing.ttf", 12, ""
+                end,
+                SetFont = function(self, path, size)
+                    self.fontPath, self.fontSize = path, size
+                end,
+            }
+            lines[#lines + 1] = line
+            _G["PPNFontTestTooltipTextLeft" .. #lines] = line
+        end,
+    }
+    addon:AddPlayerNoteToTooltip(tooltip, addon.db.profile.listedPlayers[1])
+    check("Tooltip reason font uses the selected type", lines[2].fontPath, "Fonts\\ARIALN.TTF")
+    check("Tooltip reason size applies to the reason line", lines[2].fontSize, 17)
+    check("Tooltip description keeps its existing font type", lines[3].fontPath, "existing.ttf")
+    check("Tooltip description size applies to the description line", lines[3].fontSize, 14)
+    for index = 1, #lines do
+        _G["PPNFontTestTooltipTextLeft" .. index] = nil
+    end
+end
+
+do
+    local addon = freshGameTooltipAddon()
+    local profile = addon.db.profile
+    profile.customFonts = { "good.ttf", "missing.ttf", "broken.ttf" }
+    local fontFolder = "Interface\\AddOns\\PersonalPlayerNotes\\Fonts\\"
+    for font, expectedPath in pairs({
+        ["good.ttf"] = fontFolder .. "good.ttf",
+        ["missing.ttf"] = "existing.ttf",
+        ["broken.ttf"] = "existing.ttf",
+        ["removed.ttf"] = "existing.ttf",
+    }) do
+        local lines = {}
+        profile.tooltipReasonFont, profile.tooltipReasonSize = font, 17
+        addon:AddPlayerNoteToTooltip({
+            NumLines = function()
+                return #lines
+            end,
+            GetLeftLine = function(_, index)
+                return lines[index]
+            end,
+            AddLine = function()
+                lines[#lines + 1] = {
+                    GetFont = function()
+                        return "existing.ttf", 12, ""
+                    end,
+                    SetFont = function(self, path, size)
+                        assert(path ~= fontFolder .. "broken.ttf", "invalid font asset")
+                        if path == fontFolder .. "missing.ttf" then
+                            self.path = nil
+                            return false
+                        end
+                        self.path, self.size = path, size
+                        return true
+                    end,
+                }
+            end,
+        }, profile.listedPlayers[1])
+        check(font .. " renders with a usable font", lines[2].path, expectedPath)
+        check(font .. " keeps the chosen size", lines[2].size, 17)
+    end
+end
+
+do
+    local addon = freshGameTooltipAddon()
+    local profile = addon.db.profile
+    profile.lfgPlayerNameFont, profile.lfgPlayerNameSize = "morpheus", 18
+    profile.lfgReasonFont, profile.lfgReasonSize = "arial", 17
+    profile.lfgDescriptionFont, profile.lfgDescriptionSize = "skurri", 15
+    local lines, count, hooks = {}, 0, {}
+    local tooltip = {
+        GetName = function()
+            return nil
+        end,
+        NumLines = function()
+            return count
+        end,
+        GetLeftLine = function(_, index)
+            return lines[index]
+        end,
+        HookScript = function(_, script, callback)
+            hooks[script] = callback
+        end,
+        AddLine = function(_, text)
+            count = count + 1
+            if not lines[count] then
+                lines[count] = {
+                    path = "existing.ttf",
+                    size = 12,
+                    flags = "OUTLINE",
+                    GetFont = function(self)
+                        return self.path, self.size, self.flags
+                    end,
+                    SetFont = function(self, path, size, flags)
+                        self.path, self.size, self.flags = path, size, flags
+                    end,
+                }
+            end
+            lines[count].text = text
+        end,
+        SetText = function(self, text)
+            self:AddLine(text)
+        end,
+    }
+    local player = profile.listedPlayers[1]
+    addon:AddLFGNotesToTooltip(tooltip, { player }, nil, true)
+    check("Unnamed LFG tooltip applies player name font", lines[2].path, "Fonts\\MORPHEUS.TTF")
+    check("LFG player name size is independent", lines[2].size, 18)
+    check("LFG reason uses its selected font", lines[3].path, "Fonts\\ARIALN.TTF")
+    check("LFG reason uses its selected size", lines[3].size, 17)
+    check("LFG description uses its selected font", lines[4].path, "Fonts\\skurri.ttf")
+    check("LFG description uses its selected size", lines[4].size, 15)
+    check("LFG font changes preserve existing flags", lines[4].flags, "OUTLINE")
+    check("Changed tooltip lines are restored when cleared", type(hooks.OnTooltipCleared), "function")
+    if hooks.OnTooltipCleared then
+        hooks.OnTooltipCleared(tooltip)
+        check("Clearing restores the previous name font", lines[2].path, "existing.ttf")
+        check("Clearing restores the previous reason size", lines[3].size, 12)
+        check("Clearing restores the previous description flags", lines[4].flags, "OUTLINE")
+        count = 0
+        profile.lfgPlayerNameFont, profile.lfgPlayerNameSize = "inherit", 0
+        profile.lfgReasonFont, profile.lfgReasonSize = "inherit", 0
+        profile.lfgDescriptionFont, profile.lfgDescriptionSize = "inherit", 0
+        addon:AddLFGNotesToTooltip(tooltip, { player }, nil, true)
+        check("Inherited font does not retain a previous override", lines[2].path, "existing.ttf")
+        check("Inherited size does not retain a previous override", lines[3].size, 12)
+
+        hooks.OnTooltipCleared(tooltip)
+        count = 0
+        tooltip:AddLine("Blizzard player name")
+        profile.lfgPlayerNameFont, profile.lfgPlayerNameSize = "friz", 20
+        profile.lfgReasonFont, profile.lfgReasonSize = "inherit", 19
+        profile.lfgDescriptionFont, profile.lfgDescriptionSize = "arial", 0
+        addon:AddLFGNotesToTooltip(tooltip, { player }, nil, false)
+        check("Attached LFG notes leave the Blizzard name font unchanged", lines[1].path, "existing.ttf")
+        check("Attached LFG notes leave the Blizzard name size unchanged", lines[1].size, 12)
+        check("Attached LFG notes use the LFG name font", lines[4].path, "Fonts\\FRIZQT__.TTF")
+        check("Attached LFG notes use the LFG name size", lines[4].size, 20)
+        check("An inherited LFG reason font keeps the original type", lines[5].path, "existing.ttf")
+        check("An inherited LFG reason font can still change size", lines[5].size, 19)
+        check("An LFG description font can change independently", lines[6].path, "Fonts\\ARIALN.TTF")
+        check("An inherited LFG description size remains unchanged", lines[6].size, 12)
+        hooks.OnTooltipCleared(tooltip)
+        check("Clearing attached LFG notes restores their name font", lines[4].path, "existing.ttf")
+        check("Clearing attached LFG notes restores their reason size", lines[5].size, 12)
+
+        count = 0
+        tooltip:AddLine("Blizzard player name")
+        profile.tooltipReasonFont, profile.tooltipReasonSize = "skurri", 16
+        profile.tooltipDescriptionFont, profile.tooltipDescriptionSize = "morpheus", 14
+        addon:AddPlayerNoteToTooltip(tooltip, player)
+        check("GameTooltip preserves Blizzard's name font", lines[1].path, "existing.ttf")
+        check("GameTooltip preserves Blizzard's name size", lines[1].size, 12)
+        check("GameTooltip uses its own reason font", lines[3].path, "Fonts\\skurri.ttf")
+        check("GameTooltip uses its own reason size", lines[3].size, 16)
+        check("GameTooltip uses its own description font", lines[4].path, "Fonts\\MORPHEUS.TTF")
+        check("GameTooltip uses its own description size", lines[4].size, 14)
+        hooks.OnTooltipCleared(tooltip)
+        check("Clearing GameTooltip restores its reason font", lines[3].path, "existing.ttf")
+        check("Clearing GameTooltip restores its description size", lines[4].size, 12)
+
+        count = 0
+        local other = bootstrap.freshProfile(addon).listedPlayers[1]
+        other.name, other.realm, other.description = "Jaina", "Theramore", "Another note"
+        addon:AddLFGNotesToTooltip(tooltip, { player, other }, player, true)
+        check("Global LFG name font applies to the first player", lines[2].path, "Fonts\\FRIZQT__.TTF")
+        check("Global LFG name font applies to the second player", lines[6].path, "Fonts\\FRIZQT__.TTF")
+        check("Global LFG reason size applies to the first player", lines[3].size, 19)
+        check("Global LFG reason size applies to the second player", lines[7].size, 19)
+        check("Global LFG description font applies to the first player", lines[4].path, "Fonts\\ARIALN.TTF")
+        check("Global LFG description font applies to the second player", lines[8].path, "Fonts\\ARIALN.TTF")
+        hooks.OnTooltipCleared(tooltip)
+    end
 end
 
 do

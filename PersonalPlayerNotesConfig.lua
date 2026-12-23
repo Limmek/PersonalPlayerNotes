@@ -172,6 +172,16 @@ PersonalPlayerNotes.defaults = {
         minimap = { hide = false, minimapPos = 240 },
         lfgNotes = true,
         lfgClassColors = true,
+        tooltipReasonFont = "inherit",
+        tooltipReasonSize = 0,
+        tooltipDescriptionFont = "inherit",
+        tooltipDescriptionSize = 0,
+        lfgPlayerNameFont = "inherit",
+        lfgPlayerNameSize = 0,
+        lfgReasonFont = "inherit",
+        lfgReasonSize = 0,
+        lfgDescriptionFont = "inherit",
+        lfgDescriptionSize = 0,
         -- Controls which right-click locations show the Add/Edit menu
         -- entry. Blizzard tags menus by the unit's *relationship* to the
         -- player, not by frame, so e.g. `party` also covers the Target/
@@ -211,6 +221,9 @@ PersonalPlayerNotes.defaults = {
         customIcons = {},
         newCustomIcon = "", -- Scratch field for the "add icon" input.
         customIconSelected = "", -- Selected entry in the Custom Icons list.
+        customFonts = {}, -- Filenames the user placed in Fonts/ (see AddCustomFont()).
+        newCustomFont = "", -- Scratch field for the "add font" input.
+        customFontSelected = "", -- Selected entry in the custom fonts list.
         reasons = {
             { id = 1, reason = L["PPN_DEFAULT_REASON"], color = { r = 1, g = 1, b = 1 }, alert = false, icon = nil },
         },
@@ -245,6 +258,75 @@ PersonalPlayerNotes.defaults = {
         },
     },
 }
+
+local function AddonFontPath(filename)
+    return "Interface\\AddOns\\" .. personalPlayerNotes .. "\\Fonts\\" .. filename
+end
+
+-- Has Latin and Cyrillic letters only, so Korean and Chinese clients do not list it.
+local INTER_FONT = { key = "inter", name = L["PPN_FONT_INTER"], path = AddonFontPath("Inter-Black.ttf") }
+
+-- Shared by every client language without its own entry in FONTS_BY_LOCALE.
+local LATIN_FONTS = {
+    { key = "arial", name = L["PPN_FONT_ARIAL"], path = "Fonts\\ARIALN.TTF" },
+    { key = "friz", name = L["PPN_FONT_FRIZ"], path = "Fonts\\FRIZQT__.TTF" },
+    INTER_FONT,
+    { key = "morpheus", name = L["PPN_FONT_MORPHEUS"], path = "Fonts\\MORPHEUS.TTF" },
+    { key = "nimrod", name = L["PPN_FONT_NIMROD"], path = "Fonts\\NIM_____.ttf" },
+    { key = "skurri", name = L["PPN_FONT_SKURRI"], path = "Fonts\\skurri.ttf" },
+}
+
+local FONTS_BY_LOCALE = {
+    ruRU = {
+        { key = "arial", name = L["PPN_FONT_ARIAL"], path = "Fonts\\ARIALN.TTF" },
+        { key = "friz", name = L["PPN_FONT_FRIZ"], path = "Fonts\\FRIZQT___CYR.TTF" },
+        INTER_FONT,
+        { key = "morpheus", name = L["PPN_FONT_MORPHEUS"], path = "Fonts\\MORPHEUS_CYR.TTF" },
+        { key = "skurri", name = L["PPN_FONT_SKURRI"], path = "Fonts\\SKURRI_CYR.TTF" },
+    },
+    koKR = {
+        { key = "2002", name = "2002", path = "Fonts\\2002.TTF" },
+        { key = "2002b", name = "2002B", path = "Fonts\\2002B.TTF" },
+        { key = "k_damage", name = "K_Damage", path = "Fonts\\K_Damage.TTF" },
+        { key = "k_pagetext", name = "K_Pagetext", path = "Fonts\\K_Pagetext.TTF" },
+    },
+    zhCN = {
+        { key = "arhei", name = "ARHei", path = "Fonts\\ARHei.ttf" },
+        { key = "arkai_c", name = "ARKai_C", path = "Fonts\\ARKai_C.ttf" },
+        { key = "arkai_t", name = "ARKai_T", path = "Fonts\\ARKai_T.ttf" },
+    },
+    zhTW = {
+        { key = "bhei00m", name = "bHEI00M", path = "Fonts\\bHEI00M.TTF" },
+        { key = "bhei01b", name = "bHEI01B", path = "Fonts\\bHEI01B.TTF" },
+        { key = "bkai00m", name = "bKAI00M", path = "Fonts\\bKAI00M.TTF" },
+        { key = "blei00d", name = "bLEI00D", path = "Fonts\\blei00d.TTF" },
+    },
+}
+
+local CLIENT_FONTS = FONTS_BY_LOCALE[GetLocale()] or LATIN_FONTS
+
+local function TooltipFontChoices()
+    local choices = { inherit = L["PPN_FONT_INHERIT"] }
+    for _, font in ipairs(CLIENT_FONTS) do
+        choices[font.key] = font.name
+    end
+    for _, file in ipairs(PersonalPlayerNotes.db.profile.customFonts) do
+        choices[file] = file
+    end
+    return choices
+end
+
+-- AceGUI sorts by label without this, which moves the inherit entry down the list.
+local function TooltipFontSorting()
+    local order = { "inherit" }
+    for _, font in ipairs(CLIENT_FONTS) do
+        order[#order + 1] = font.key
+    end
+    for _, file in ipairs(PersonalPlayerNotes.db.profile.customFonts) do
+        order[#order + 1] = file
+    end
+    return order
+end
 
 -- https://www.wowace.com/projects/ace3/pages/ace-config-3-0-options-tables
 local listedPlayerAlertChoices = {
@@ -499,7 +581,7 @@ PersonalPlayerNotes.options = {
                     enabled = {
                         type = "toggle",
                         order = 1,
-                        width = "full",
+                        width = 1.5,
                         name = L["PPN_SETTINGS_LFG_NOTES"],
                         desc = L["PPN_SETTINGS_LFG_NOTES_DESC"],
                         get = "GetLFGNotes",
@@ -508,17 +590,107 @@ PersonalPlayerNotes.options = {
                     classColors = {
                         type = "toggle",
                         order = 2,
-                        width = "full",
+                        width = 1.5,
                         name = L["PPN_SETTINGS_LFG_CLASS_COLORS"],
                         desc = L["PPN_SETTINGS_LFG_CLASS_COLORS_DESC"],
                         get = "GetLFGClassColors",
                         set = "SetLFGClassColors",
                     },
+                    row1 = {
+                        type = "group",
+                        inline = true,
+                        name = "",
+                        order = 3,
+                        args = {
+                            lfgPlayerNameFont = {
+                                type = "select",
+                                order = 1,
+                                width = 1,
+                                name = L["PPN_SETTINGS_LFG_PLAYER_NAME_FONT"],
+                                values = TooltipFontChoices,
+                                sorting = TooltipFontSorting,
+                                get = "GetFontSetting",
+                                set = "SetFontSetting",
+                            },
+                            lfgPlayerNameSize = {
+                                type = "range",
+                                order = 2,
+                                width = 1,
+                                name = L["PPN_SETTINGS_LFG_PLAYER_NAME_SIZE"],
+                                desc = L["PPN_SETTINGS_FONT_SIZE_DESC"],
+                                min = 1,
+                                max = 30,
+                                step = 1,
+                                get = "GetFontSetting",
+                                set = "SetFontSetting",
+                            },
+                        },
+                    },
+                    row2 = {
+                        type = "group",
+                        inline = true,
+                        name = "",
+                        order = 4,
+                        args = {
+                            lfgReasonFont = {
+                                type = "select",
+                                order = 1,
+                                width = 1,
+                                name = L["PPN_SETTINGS_LFG_REASON_FONT"],
+                                values = TooltipFontChoices,
+                                sorting = TooltipFontSorting,
+                                get = "GetFontSetting",
+                                set = "SetFontSetting",
+                            },
+                            lfgReasonSize = {
+                                type = "range",
+                                order = 2,
+                                width = 1,
+                                name = L["PPN_SETTINGS_LFG_REASON_SIZE"],
+                                desc = L["PPN_SETTINGS_FONT_SIZE_DESC"],
+                                min = 1,
+                                max = 30,
+                                step = 1,
+                                get = "GetFontSetting",
+                                set = "SetFontSetting",
+                            },
+                        },
+                    },
+                    row3 = {
+                        type = "group",
+                        inline = true,
+                        name = "",
+                        order = 5,
+                        args = {
+                            lfgDescriptionFont = {
+                                type = "select",
+                                order = 1,
+                                width = 1,
+                                name = L["PPN_SETTINGS_LFG_DESCRIPTION_FONT"],
+                                values = TooltipFontChoices,
+                                sorting = TooltipFontSorting,
+                                get = "GetFontSetting",
+                                set = "SetFontSetting",
+                            },
+                            lfgDescriptionSize = {
+                                type = "range",
+                                order = 2,
+                                width = 1,
+                                name = L["PPN_SETTINGS_LFG_DESCRIPTION_SIZE"],
+                                desc = L["PPN_SETTINGS_FONT_SIZE_DESC"],
+                                min = 1,
+                                max = 30,
+                                step = 1,
+                                get = "GetFontSetting",
+                                set = "SetFontSetting",
+                            },
+                        },
+                    },
                 },
             },
             alert = {
                 name = L["PPN_SETTINGS_ALERT"],
-                order = 3,
+                order = 4,
                 type = "group",
                 inline = false,
                 width = 0.5,
@@ -747,7 +919,7 @@ PersonalPlayerNotes.options = {
             -- only ever show the "Icon" button that opens OpenIconPicker().
             icons = {
                 name = L["PPN_SETTINGS_ICONS"],
-                order = 4,
+                order = 5,
                 type = "group",
                 inline = false,
                 width = 0.5,
@@ -817,6 +989,144 @@ PersonalPlayerNotes.options = {
                                 disabled = function()
                                     return not PersonalPlayerNotes:IsCustomIcon(
                                         PersonalPlayerNotes.db.profile.customIconSelected
+                                    )
+                                end,
+                            },
+                        },
+                    },
+                },
+            },
+            tooltipText = {
+                name = L["PPN_SETTINGS_TOOLTIP_TEXT"],
+                order = 3,
+                type = "group",
+                inline = false,
+                args = {
+                    row1 = {
+                        type = "group",
+                        inline = true,
+                        name = "",
+                        order = 1,
+                        args = {
+                            tooltipReasonFont = {
+                                type = "select",
+                                order = 1,
+                                width = 1,
+                                name = L["PPN_SETTINGS_TOOLTIP_REASON_FONT"],
+                                values = TooltipFontChoices,
+                                sorting = TooltipFontSorting,
+                                get = "GetFontSetting",
+                                set = "SetFontSetting",
+                            },
+                            tooltipReasonSize = {
+                                type = "range",
+                                order = 2,
+                                width = 1,
+                                name = L["PPN_SETTINGS_TOOLTIP_REASON_SIZE"],
+                                desc = L["PPN_SETTINGS_FONT_SIZE_DESC"],
+                                min = 1,
+                                max = 30,
+                                step = 1,
+                                get = "GetFontSetting",
+                                set = "SetFontSetting",
+                            },
+                        },
+                    },
+                    row2 = {
+                        type = "group",
+                        inline = true,
+                        name = "",
+                        order = 2,
+                        args = {
+                            tooltipDescriptionFont = {
+                                type = "select",
+                                order = 1,
+                                width = 1,
+                                name = L["PPN_SETTINGS_TOOLTIP_DESCRIPTION_FONT"],
+                                values = TooltipFontChoices,
+                                sorting = TooltipFontSorting,
+                                get = "GetFontSetting",
+                                set = "SetFontSetting",
+                            },
+                            tooltipDescriptionSize = {
+                                type = "range",
+                                order = 2,
+                                width = 1,
+                                name = L["PPN_SETTINGS_TOOLTIP_DESCRIPTION_SIZE"],
+                                desc = L["PPN_SETTINGS_FONT_SIZE_DESC"],
+                                min = 1,
+                                max = 30,
+                                step = 1,
+                                get = "GetFontSetting",
+                                set = "SetFontSetting",
+                            },
+                        },
+                    },
+                    customFontsDescription = {
+                        type = "description",
+                        order = 3,
+                        name = L["PPN_SETTINGS_FONTS_DESC"],
+                    },
+                    row3 = {
+                        type = "group",
+                        inline = true,
+                        name = "",
+                        order = 4,
+                        args = {
+                            newCustomFont = {
+                                type = "input",
+                                order = 1,
+                                name = L["PPN_SETTINGS_FONT_ADD"],
+                                desc = L["PPN_SETTINGS_FONT_ADD_DESC"],
+                                width = 1.5,
+                                get = function(info)
+                                    return PersonalPlayerNotes.db.profile.newCustomFont
+                                end,
+                                set = function(info, value)
+                                    PersonalPlayerNotes.db.profile.newCustomFont = value
+                                    PersonalPlayerNotes:AddCustomFont()
+                                end,
+                            },
+                        },
+                    },
+                    row4 = {
+                        type = "group",
+                        inline = true,
+                        name = "",
+                        order = 5,
+                        args = {
+                            customFontSelected = {
+                                type = "select",
+                                order = 1,
+                                name = L["PPN_SETTINGS_FONT_SELECT"],
+                                width = 1.5,
+                                values = function()
+                                    local choices = {}
+                                    for _, file in ipairs(PersonalPlayerNotes.db.profile.customFonts) do
+                                        choices[file] = file
+                                    end
+                                    return choices
+                                end,
+                                get = function(info)
+                                    return PersonalPlayerNotes.db.profile.customFontSelected
+                                end,
+                                set = function(info, value)
+                                    PersonalPlayerNotes.db.profile.customFontSelected = value
+                                end,
+                                disabled = function()
+                                    return #PersonalPlayerNotes.db.profile.customFonts == 0
+                                end,
+                            },
+                            removeCustomFont = {
+                                type = "execute",
+                                order = 2,
+                                name = L["PPN_FONT_REMOVE_CUSTOM"],
+                                desc = L["PPN_FONT_REMOVE_CUSTOM_DESC"],
+                                width = 0.5,
+                                func = "RemoveCustomFont",
+                                disabled = function()
+                                    return not PersonalPlayerNotes:IsCustomFont(
+                                        PersonalPlayerNotes.db.profile.customFontSelected
                                     )
                                 end,
                             },
@@ -1355,6 +1665,117 @@ function PersonalPlayerNotes:RemoveCustomIcon()
             tremove(self.db.profile.customIcons, index)
             local remaining = self.db.profile.customIcons
             self.db.profile.customIconSelected = remaining[#remaining] or ""
+            return
+        end
+    end
+end
+
+--#endregion
+
+--#region Fonts
+
+local FONT_SETTINGS = {
+    "tooltipReasonFont",
+    "tooltipDescriptionFont",
+    "lfgPlayerNameFont",
+    "lfgReasonFont",
+    "lfgDescriptionFont",
+}
+
+local fontProbe
+
+function PersonalPlayerNotes:GetFontSetting(info)
+    local key = info[#info]
+    local value = self.db.profile[key]
+    -- A profile may name a font that only another client language offers.
+    if key:match("Font$") and not self:GetFontPath(value) then
+        return "inherit"
+    end
+    if key:match("Size$") and value == 0 then
+        local font = _G.GameTooltipText
+        if font and type(font.GetFont) == "function" then
+            local _, size = font:GetFont()
+            return size or value
+        end
+    end
+    return value
+end
+
+function PersonalPlayerNotes:SetFontSetting(info, value)
+    local key = info[#info]
+    self.db.profile[key] = value
+    if key:sub(1, 3) == "lfg" and self.lfgNotesTooltip then
+        self.lfgNotesTooltip:Hide()
+    end
+end
+
+-- Returns nil for the inherit entry and for fonts this client does not offer.
+function PersonalPlayerNotes:GetFontPath(fontType)
+    for _, font in ipairs(CLIENT_FONTS) do
+        if font.key == fontType then
+            return font.path
+        end
+    end
+    if self:IsCustomFont(fontType) then
+        return AddonFontPath(fontType)
+    end
+    return nil
+end
+
+-- Returns false when the client cannot load the font file.
+function PersonalPlayerNotes:TrySetFont(fontString, path, size, flags)
+    local ok, applied = pcall(fontString.SetFont, fontString, path, size, flags or "")
+    return ok and applied ~= false
+end
+
+function PersonalPlayerNotes:IsCustomFont(font)
+    for _, file in ipairs(self.db.profile.customFonts) do
+        if file == font then
+            return true
+        end
+    end
+    return false
+end
+
+function PersonalPlayerNotes:AddCustomFont()
+    local profile = self.db.profile
+    local name = (profile.newCustomFont or ""):match("^%s*(.-)%s*$")
+    profile.newCustomFont = ""
+    if name == "" or self:IsCustomFont(name) then
+        return
+    end
+    if not name:lower():match("^[^\\/|]+%.[to]tf$") then
+        self:Print(L["PPN_FONT_INVALID_NAME"])
+        return
+    end
+    for _, font in ipairs(CLIENT_FONTS) do
+        if font.path:lower() == AddonFontPath(name):lower() then
+            return
+        end
+    end
+    tinsert(profile.customFonts, name)
+    profile.customFontSelected = name
+
+    -- Still added on failure: the client only finds new files after a restart.
+    fontProbe = fontProbe or UIParent:CreateFontString()
+    if not self:TrySetFont(fontProbe, self:GetFontPath(name), 12) then
+        self:Print(L["PPN_FONT_NOT_LOADED"]:format(name))
+    end
+end
+
+-- Settings that used the removed font go back to the inherited one.
+function PersonalPlayerNotes:RemoveCustomFont()
+    local profile = self.db.profile
+    local selected = profile.customFontSelected
+    for index, file in ipairs(profile.customFonts) do
+        if file == selected then
+            tremove(profile.customFonts, index)
+            profile.customFontSelected = profile.customFonts[#profile.customFonts] or ""
+            for _, key in ipairs(FONT_SETTINGS) do
+                if profile[key] == selected then
+                    self:SetFontSetting({ key }, "inherit")
+                end
+            end
             return
         end
     end

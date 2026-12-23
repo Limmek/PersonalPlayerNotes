@@ -84,6 +84,9 @@ function M.loadAddon(libStubOverride)
     -- as bare globals (e.g. in SetReason/RemoveReason/NewListedPlayer).
     _G.tinsert = _G.tinsert or table.insert
     _G.tremove = _G.tremove or table.remove
+    _G.GetLocale = _G.GetLocale or function()
+        return "enUS"
+    end
     _G.PersonalPlayerNotes = nil
 
     local main = assert(loadfile("PersonalPlayerNotes.lua"))

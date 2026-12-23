@@ -70,14 +70,180 @@ end
 --#endregion
 
 do
+    local rows = PersonalPlayerNotes.options.Settings.args.lfgNotes.args
+    for _, entry in ipairs({
+        { "row1", "lfgPlayerNameFont", "lfgPlayerNameSize" },
+        { "row2", "lfgReasonFont", "lfgReasonSize" },
+        { "row3", "lfgDescriptionFont", "lfgDescriptionSize" },
+    }) do
+        local row = rows[entry[1]]
+        check("Group Finder " .. entry[1] .. " is an inline row", row and row.inline, true)
+        check("Group Finder " .. entry[1] .. " has no title", row and row.name, "")
+        check("Group Finder " .. entry[1] .. " contains its font selector", row and row.args[entry[2]] ~= nil, true)
+        check("Group Finder " .. entry[1] .. " contains its size slider", row and row.args[entry[3]] ~= nil, true)
+        if row and row.args[entry[2]] and row.args[entry[3]] then
+            check(
+                "Group Finder " .. entry[1] .. " places font before size",
+                row.args[entry[2]].order < row.args[entry[3]].order,
+                true
+            )
+        end
+    end
+    check("Group Finder shows the name row before the reason row", rows.row1.order < rows.row2.order, true)
+    check("Group Finder shows the reason row before the description row", rows.row2.order < rows.row3.order, true)
+end
+
+do
+    local rows = PersonalPlayerNotes.options.Settings.args.tooltipText.args
+    for _, entry in ipairs({
+        { "row1", "tooltipReasonFont", "tooltipReasonSize" },
+        { "row2", "tooltipDescriptionFont", "tooltipDescriptionSize" },
+    }) do
+        local row = rows[entry[1]]
+        check(entry[1] .. " is an inline row", row and row.inline, true)
+        check(entry[1] .. " has no visible group title", row and row.name, "")
+        check(entry[1] .. " contains its font selector", row and row.args[entry[2]] ~= nil, true)
+        check(entry[1] .. " contains its size slider", row and row.args[entry[3]] ~= nil, true)
+        if row then
+            check(entry[1] .. " places font before size", row.args[entry[2]].order < row.args[entry[3]].order, true)
+        end
+    end
+end
+
+do
+    PersonalPlayerNotes.db = freshDb()
+    local originalFont = _G.GameTooltipText
+    local defaultSize = 13
+    _G.GameTooltipText = {
+        GetFont = function()
+            return "default.ttf", defaultSize, ""
+        end,
+    }
+    local settings = PersonalPlayerNotes.options.Settings.args
+    for _, entry in ipairs({
+        { settings.tooltipText.args.row1, "tooltipText", "row1" },
+        { settings.tooltipText.args.row2, "tooltipText", "row2" },
+        { settings.lfgNotes.args.row1, "lfgNotes", "row1" },
+        { settings.lfgNotes.args.row2, "lfgNotes", "row2" },
+        { settings.lfgNotes.args.row3, "lfgNotes", "row3" },
+    }) do
+        local group = entry[1]
+        for key, option in pairs(group.args) do
+            if key:match("Font$") then
+                local values, sorting = option.values(), option.sorting()
+                check(key .. " sorts inherited font first", sorting[1], "inherit")
+                local ordered = {}
+                for _, font in ipairs(sorting) do
+                    check(key .. " sorting references an available font", type(values[font]), "string")
+                    check(key .. " sorting has no duplicate " .. font, ordered[font], nil)
+                    ordered[font] = true
+                end
+                for font in pairs(values) do
+                    check(key .. " sorting includes " .. font, ordered[font], true)
+                end
+            elseif key:match("Size$") then
+                local info = { "Settings", entry[2], entry[3], key }
+                check(
+                    key .. " displays the real default font size",
+                    PersonalPlayerNotes[option.get](PersonalPlayerNotes, info),
+                    13
+                )
+                check(key .. " does not offer zero as a font size", option.min, 1)
+                check(key .. " keeps inheritance in the profile", PersonalPlayerNotes.db.profile[key], 0)
+                defaultSize = 15
+                check(
+                    key .. " follows changes to the default font",
+                    PersonalPlayerNotes[option.get](PersonalPlayerNotes, info),
+                    15
+                )
+                PersonalPlayerNotes[option.set](PersonalPlayerNotes, info, 18)
+                check(
+                    key .. " keeps a chosen size when the default changes",
+                    PersonalPlayerNotes[option.get](PersonalPlayerNotes, info),
+                    18
+                )
+                defaultSize = 13
+            end
+        end
+    end
+    _G.GameTooltipText = originalFont
+end
+
+do
+    PersonalPlayerNotes.db = freshDb()
+    local originalFont = _G.GameTooltipText
+    _G.GameTooltipText = {
+        GetFont = function()
+            return "default.ttf", 13
+        end,
+    }
+    local settings = PersonalPlayerNotes.options.Settings.args
+    local tooltip = settings.tooltipText.args
+    local reason = tooltip.row1.args
+    local description = tooltip.row2.args
+    local lfg = settings.lfgNotes.args
+    local lfgName, lfgReason, lfgDescription = lfg.row1.args, lfg.row2.args, lfg.row3.args
+    check("GameTooltip has no player name font option", tooltip.tooltipPlayerNameFont, nil)
+    check("GameTooltip has no player name size option", tooltip.tooltipPlayerNameSize, nil)
+    for _, entry in ipairs({
+        { reason, "tooltipReasonFont", "select", "inherit", "arial" },
+        { reason, "tooltipReasonSize", "range", 13, 17 },
+        { description, "tooltipDescriptionFont", "select", "inherit", "skurri" },
+        { description, "tooltipDescriptionSize", "range", 13, 14 },
+        { lfgName, "lfgPlayerNameFont", "select", "inherit", "morpheus", "lfgNotes", "row1" },
+        { lfgName, "lfgPlayerNameSize", "range", 13, 18, "lfgNotes", "row1" },
+        { lfgReason, "lfgReasonFont", "select", "inherit", "friz", "lfgNotes", "row2" },
+        { lfgReason, "lfgReasonSize", "range", 13, 16, "lfgNotes", "row2" },
+        { lfgDescription, "lfgDescriptionFont", "select", "inherit", "arial", "lfgNotes", "row3" },
+        { lfgDescription, "lfgDescriptionSize", "range", 13, 15, "lfgNotes", "row3" },
+    }) do
+        local option, key = entry[1][entry[2]], entry[2]
+        check(key .. " has the expected control", option and option.type, entry[3])
+        if option then
+            local info =
+                { "Settings", entry[6] or "tooltipText", entry[7] or (entry[1] == reason and "row1" or "row2"), key }
+            check(key .. " reads its default", PersonalPlayerNotes[option.get](PersonalPlayerNotes, info), entry[4])
+            if entry[3] == "select" then
+                for _, font in ipairs({ "inherit", "friz", "inter", "morpheus", "nimrod", "skurri", "arial" }) do
+                    check(key .. " offers " .. font, type(option.values()[font]), "string")
+                end
+            else
+                check(key .. " has a positive minimum size", option.min, 1)
+                check(key .. " has the expected maximum", option.max, 30)
+                check(key .. " uses whole sizes", option.step, 1)
+            end
+            PersonalPlayerNotes[option.set](PersonalPlayerNotes, info, entry[5])
+            check(key .. " saves its value", PersonalPlayerNotes.db.profile[key], entry[5])
+            check(key .. " reads its saved value", PersonalPlayerNotes[option.get](PersonalPlayerNotes, info), entry[5])
+        end
+    end
+    _G.GameTooltipText = originalFont
+end
+
+do
+    PersonalPlayerNotes.db = freshDb()
+    local hidden = 0
+    PersonalPlayerNotes.lfgNotesTooltip = {
+        Hide = function()
+            hidden = hidden + 1
+        end,
+    }
+    PersonalPlayerNotes:SetFontSetting({ "lfgNotes", "lfgReasonSize" }, 20)
+    check("Changing an LFG font setting hides stale notes", hidden, 1)
+    PersonalPlayerNotes:SetFontSetting({ "tooltipText", "tooltipReasonSize" }, 20)
+    check("Changing a GameTooltip font setting does not hide LFG notes", hidden, 1)
+    PersonalPlayerNotes.lfgNotesTooltip = nil
+end
+
+do
     local settings = PersonalPlayerNotes.options.Settings
     check("Options use AceConfig's existing tab navigation", settings.childGroups, "tab")
     local sectionCount = 0
     for _, section in pairs(settings.args) do
         sectionCount = sectionCount + 1
     end
-    check("Options retain all five existing settings sections", sectionCount, 5)
-    for _, key in ipairs({ "minimap", "contextMenu", "lfgNotes", "alert", "icons" }) do
+    check("Options retain all six existing and text settings sections", sectionCount, 6)
+    for _, key in ipairs({ "minimap", "contextMenu", "lfgNotes", "tooltipText", "alert", "icons" }) do
         local section = settings.args[key]
         check("The " .. key .. " section remains an options group", section.type, "group")
         check("The " .. key .. " section is shown as a separate tab", section.inline, false)
@@ -133,6 +299,7 @@ do
     check("The Group Finder group contains the existing display toggle", type(option), "table")
     if option then
         check("Group Finder notes use the existing toggle control", option.type, "toggle")
+        check("Group Finder notes toggle leaves room for the class-color toggle", option.width, 1.5)
         check(
             "The Group Finder notes option reads the default",
             PersonalPlayerNotes[option.get](PersonalPlayerNotes),
@@ -157,6 +324,7 @@ do
     check("The Group Finder tab includes a class-colored names toggle", type(classOption), "table")
     if classOption then
         check("Class-colored names use the existing toggle control", classOption.type, "toggle")
+        check("Class-color toggle fits beside the Group Finder notes toggle", classOption.width, 1.5)
         check(
             "The class-color toggle reads the default",
             PersonalPlayerNotes[classOption.get](PersonalPlayerNotes),
@@ -355,6 +523,139 @@ do
 
     PersonalPlayerNotes:RemoveCustomIcon()
     check("RemoveCustomIcon is a no-op when nothing is selected", #PersonalPlayerNotes.db.profile.customIcons, 0)
+end
+
+--#endregion
+
+--#region Fonts
+
+do
+    local previousLocale, previousAddon = _G.GetLocale, _G.PersonalPlayerNotes
+    local latin = "inherit,arial,friz,inter,morpheus,nimrod,skurri"
+    for locale, expected in pairs({
+        enUS = latin,
+        enGB = latin,
+        deDE = latin,
+        ruRU = "inherit,arial,friz,inter,morpheus,skurri",
+        koKR = "inherit,2002,2002b,k_damage,k_pagetext",
+        zhCN = "inherit,arhei,arkai_c,arkai_t",
+        zhTW = "inherit,bhei00m,bhei01b,bkai00m,blei00d",
+    }) do
+        _G.GetLocale = function()
+            return locale
+        end
+        local addon = bootstrap.loadAddon()
+        addon.db = { profile = bootstrap.freshProfile(addon), profiles = {} }
+        local option = addon.options.Settings.args.tooltipText.args.row1.args.tooltipReasonFont
+        check(locale .. " clients only offer their own fonts", table.concat(option.sorting(), ","), expected)
+        for _, font in ipairs(option.sorting()) do
+            check(locale .. " names " .. font, type(option.values()[font]), "string")
+            check(locale .. " resolves " .. font, addon:GetFontPath(font) ~= nil, font ~= "inherit")
+        end
+        addon.db.profile.tooltipReasonFont = "friz"
+        local hasFriz = addon:GetFontPath("friz") ~= nil
+        check(
+            locale .. " shows inherit when the saved font belongs to another language",
+            addon:GetFontSetting({ "tooltipReasonFont" }),
+            hasFriz and "friz" or "inherit"
+        )
+        check(locale .. " keeps the saved font", addon.db.profile.tooltipReasonFont, "friz")
+        if locale == "ruRU" then
+            check("Russian clients use the Cyrillic font file", addon:GetFontPath("friz"), "Fonts\\FRIZQT___CYR.TTF")
+        end
+    end
+    _G.GetLocale, _G.PersonalPlayerNotes = previousLocale, previousAddon
+end
+
+do
+    PersonalPlayerNotes.db = freshDb()
+    local profile = PersonalPlayerNotes.db.profile
+    local previousUIParent, previousPrint = _G.UIParent, PersonalPlayerNotes.Print
+    local messages, loadable, probedPath = {}, true, nil
+    PersonalPlayerNotes.Print = function(_, message)
+        messages[#messages + 1] = message
+    end
+    _G.UIParent = {
+        CreateFontString = function()
+            return {
+                SetFont = function(_, path)
+                    probedPath = path
+                    return loadable
+                end,
+            }
+        end,
+    }
+    local function Add(name)
+        profile.newCustomFont = name
+        PersonalPlayerNotes:AddCustomFont()
+    end
+
+    check("defaults.customFonts starts empty", #profile.customFonts, 0)
+    Add("  Mine.TTF  ")
+    check("AddCustomFont trims and adds the typed filename", profile.customFonts[1], "Mine.TTF")
+    check("AddCustomFont clears the input field", profile.newCustomFont, "")
+    check("AddCustomFont selects the new font", profile.customFontSelected, "Mine.TTF")
+    check(
+        "Custom fonts load from the addon's Fonts folder",
+        probedPath,
+        "Interface\\AddOns\\PersonalPlayerNotes\\Fonts\\Mine.TTF"
+    )
+    check("A loadable font gives no warning", #messages, 0)
+    Add("Mine.TTF")
+    Add("   ")
+    check("Duplicate and blank names are ignored", #profile.customFonts, 1)
+    check("Duplicate and blank names give no warning", #messages, 0)
+    for _, invalid in ipairs({ "font", "font.png", "..\\font.ttf", "sub/font.ttf", "a|b.ttf" }) do
+        Add(invalid)
+        check("AddCustomFont rejects " .. invalid, PersonalPlayerNotes:IsCustomFont(invalid), false)
+    end
+    check("Every rejected name is explained", #messages, 5)
+    Add("inter-black.ttf")
+    check("The included font is not added a second time", #profile.customFonts, 1)
+    local interPath = PersonalPlayerNotes:GetFontPath("inter")
+    check(
+        "The included font loads from the addon's Fonts folder",
+        interPath,
+        "Interface\\AddOns\\PersonalPlayerNotes\\Fonts\\Inter-Black.ttf"
+    )
+    local fontFile = io.open("Fonts/" .. interPath:match("[^\\]+$"), "rb")
+    check("The included font file exists", fontFile ~= nil, true)
+    if fontFile then
+        fontFile:close()
+    end
+    loadable = false
+    Add("later.otf")
+    check("A font that needs a restart is still added", PersonalPlayerNotes:IsCustomFont("later.otf"), true)
+    check("A font that needs a restart is explained", #messages, 6)
+
+    local settings = PersonalPlayerNotes.options.Settings.args
+    for _, option in ipairs({
+        settings.tooltipText.args.row1.args.tooltipReasonFont,
+        settings.tooltipText.args.row2.args.tooltipDescriptionFont,
+        settings.lfgNotes.args.row1.args.lfgPlayerNameFont,
+        settings.lfgNotes.args.row2.args.lfgReasonFont,
+        settings.lfgNotes.args.row3.args.lfgDescriptionFont,
+    }) do
+        check(option.name .. " offers the custom font", option.values()["Mine.TTF"], "Mine.TTF")
+        check(option.name .. " keeps inherit first", option.sorting()[1], "inherit")
+        check(option.name .. " lists custom fonts last", option.sorting()[#option.sorting()], "later.otf")
+    end
+
+    profile.tooltipReasonFont, profile.lfgReasonFont, profile.lfgDescriptionFont = "Mine.TTF", "Mine.TTF", "arial"
+    check("A selected custom font is shown", PersonalPlayerNotes:GetFontSetting({ "tooltipReasonFont" }), "Mine.TTF")
+    profile.customFontSelected = "Mine.TTF"
+    PersonalPlayerNotes:RemoveCustomFont()
+    check("RemoveCustomFont removes the selected font", PersonalPlayerNotes:IsCustomFont("Mine.TTF"), false)
+    check("RemoveCustomFont selects the remaining font", profile.customFontSelected, "later.otf")
+    check("RemoveCustomFont resets the tooltip setting using it", profile.tooltipReasonFont, "inherit")
+    check("RemoveCustomFont resets the LFG setting using it", profile.lfgReasonFont, "inherit")
+    check("RemoveCustomFont leaves other settings alone", profile.lfgDescriptionFont, "arial")
+    PersonalPlayerNotes:RemoveCustomFont()
+    PersonalPlayerNotes:RemoveCustomFont()
+    check("RemoveCustomFont can empty the list", #profile.customFonts, 0)
+    check("RemoveCustomFont blanks the selection when empty", profile.customFontSelected, "")
+
+    _G.UIParent, PersonalPlayerNotes.Print = previousUIParent, previousPrint
 end
 
 --#endregion
@@ -717,9 +1018,9 @@ do
 end
 
 do
+    PersonalPlayerNotes.db = freshDb()
     -- Removing the very last listed player must not crash (listedPlayers[0]
     -- used to be indexed here, erroring "attempt to index a nil value").
-    PersonalPlayerNotes.db = freshDb()
     PersonalPlayerNotes.db.profile.listedPlayers = {
         {
             id = 1,

@@ -35,6 +35,55 @@ local function IconPrefix(icon)
     return "|T" .. icon .. ":0|t "
 end
 
+local tooltipFontOverrides = setmetatable({}, { __mode = "k" })
+
+-- Applies an optional type and size override to the most recently created
+-- tooltip line.
+local function ApplyTooltipLineFont(tooltip, fontType, fontSize)
+    if not tooltip or type(tooltip.NumLines) ~= "function" then
+        return
+    end
+    if (not fontType or fontType == "inherit") and (not fontSize or fontSize <= 0) then
+        return
+    end
+
+    local index = tooltip:NumLines()
+    local name = type(tooltip.GetName) == "function" and tooltip:GetName()
+    local fontString = type(tooltip.GetLeftLine) == "function" and tooltip:GetLeftLine(index)
+    fontString = fontString or tooltip["TextLeft" .. index] or (name and _G[name .. "TextLeft" .. index])
+    if not fontString or type(fontString.SetFont) ~= "function" or type(fontString.GetFont) ~= "function" then
+        return
+    end
+
+    local path, size, flags = fontString:GetFont()
+    if not path or not size then
+        return
+    end
+    if type(tooltip.HookScript) == "function" then
+        local originals = tooltipFontOverrides[tooltip]
+        if not originals then
+            originals = {}
+            tooltipFontOverrides[tooltip] = originals
+            tooltip:HookScript("OnTooltipCleared", function()
+                for line, font in pairs(originals) do
+                    line:SetFont(font[1], font[2], font[3])
+                    originals[line] = nil
+                end
+            end)
+        end
+        if not originals[fontString] then
+            originals[fontString] = { path, size, flags or "" }
+        end
+    end
+    if type(fontSize) == "number" and fontSize > 0 then
+        size = fontSize
+    end
+    local selectedPath = PersonalPlayerNotes:GetFontPath(fontType)
+    if not selectedPath or not PersonalPlayerNotes:TrySetFont(fontString, selectedPath, size, flags) then
+        fontString:SetFont(path, size, flags or "")
+    end
+end
+
 --[[
     Ace3 lifecycle callback, fired once when the addon's SavedVariables have
     been loaded and it's about to be enabled. Sets up the AceDB profile,
@@ -652,6 +701,7 @@ function PersonalPlayerNotes:AddPlayerNoteToTooltip(tooltip, player, includeIden
         reason.color.g or 1,
         reason.color.b or 1
     )
+    ApplyTooltipLineFont(tooltip, self.db.profile.tooltipReasonFont, self.db.profile.tooltipReasonSize)
     tooltip:AddLine(
         IconPrefix(player.icon) .. player.description,
         player.color.r or 1,
@@ -659,6 +709,7 @@ function PersonalPlayerNotes:AddPlayerNoteToTooltip(tooltip, player, includeIden
         player.color.b or 1,
         includeIdentity or false
     )
+    ApplyTooltipLineFont(tooltip, self.db.profile.tooltipDescriptionFont, self.db.profile.tooltipDescriptionSize)
     return true
 end
 
@@ -720,6 +771,7 @@ function PersonalPlayerNotes:AddLFGNotesToTooltip(tooltip, players, contextPlaye
                 color and color.b or 1,
                 true
             )
+            ApplyTooltipLineFont(tooltip, self.db.profile.lfgPlayerNameFont, self.db.profile.lfgPlayerNameSize)
         end
         local reason = note.reason
         if reason then
@@ -730,6 +782,7 @@ function PersonalPlayerNotes:AddLFGNotesToTooltip(tooltip, players, contextPlaye
                 reason.color.b or 1,
                 true
             )
+            ApplyTooltipLineFont(tooltip, self.db.profile.lfgReasonFont, self.db.profile.lfgReasonSize)
         end
         if note.description ~= "" then
             tooltip:AddLine(
@@ -739,6 +792,7 @@ function PersonalPlayerNotes:AddLFGNotesToTooltip(tooltip, players, contextPlaye
                 player.color.b or 1,
                 true
             )
+            ApplyTooltipLineFont(tooltip, self.db.profile.lfgDescriptionFont, self.db.profile.lfgDescriptionSize)
         end
     end
     return true
