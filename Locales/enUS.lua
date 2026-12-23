@@ -99,21 +99,28 @@ L["PPN_SETTINGS_ALERT_SESSION_ONLY_DESC"] =
 L["PPN_SETTINGS_ALERT_SOUNDS"] = "Sounds"
 L["PPN_SETTINGS_ALERT_SOUNDS_DESC"] =
     "Select the global sound to be played. Reasons and Listed Players can override this with their own sound."
-L["PPN_SETTINGS_ALERT_CUSTOM_SOUND"] = "Add Custom Sound"
-L["PPN_SETTINGS_ALERT_CUSTOM_SOUND_DESC"] =
-    "Filename (with .mp3 or .ogg extension) of a sound file you've placed in this addon's Sounds folder yourself. Confirm to make it selectable in every sound dropdown."
 L["PPN_SOUND_TEST"] = "Test"
 L["PPN_SOUND_TEST_DESC"] = "Play a preview of the sound that would actually be used here."
-L["PPN_SOUND_REMOVE_CUSTOM"] = "Remove"
-L["PPN_SOUND_REMOVE_CUSTOM_DESC"] =
-    "Remove the currently selected sound from your custom sounds. Only enabled while a custom sound is selected."
 L["PPN_SOUND_INHERIT"] = "Use default"
 L["PPN_SETTINGS_ALERT_DELAY"] = "Delay"
 L["PPN_SETTINGS_ALERT_DELAY_DESC"] = "How many seconds to sleep before a new alert for the same player is played."
 
-L["PPN_SETTINGS_ICONS"] = "Custom Icons"
+L["PPN_SETTINGS_CUSTOM"] = "Custom"
+
+L["PPN_SETTINGS_SOUNDS"] = "Sounds"
+L["PPN_SETTINGS_SOUNDS_DESC"] =
+    "Add your own alert sounds. Place an .mp3 or .ogg file in this addon's Sounds folder, restart the game, then type its filename below to make it selectable in every sound dropdown."
+L["PPN_SETTINGS_SOUND_ADD"] = "Add Custom Sound"
+L["PPN_SETTINGS_SOUND_ADD_DESC"] =
+    "Filename (with .mp3 or .ogg extension) of a sound file you've placed in this addon's Sounds folder yourself. Confirm to make it selectable in every sound dropdown."
+L["PPN_SETTINGS_SOUND_SELECT"] = "Your Custom Sounds"
+L["PPN_SOUND_REMOVE_CUSTOM"] = "Remove"
+L["PPN_SOUND_REMOVE_CUSTOM_DESC"] =
+    "Remove the selected entry from your custom sounds list. Alerts using it go back to the default sound."
+
+L["PPN_SETTINGS_ICONS"] = "Icons"
 L["PPN_SETTINGS_ICONS_DESC"] =
-    "Add your own icons for Reasons and Listed Players. Place an icon image file (.blp, .jpg/.jpeg, .png, or .tga, with power-of-two dimensions e.g. 32x32 or 64x64) in this addon's Images folder, then type its filename below to make it selectable in the icon picker."
+    "Add your own icons for Reasons and Listed Players. Place an icon image file (.blp, .jpg/.jpeg, .png, or .tga, with power-of-two dimensions e.g. 32x32 or 64x64) in this addon's Images folder, restart the game, then type its filename below to make it selectable in the icon picker."
 L["PPN_SETTINGS_ICON_ADD"] = "Add Custom Icon"
 L["PPN_SETTINGS_ICON_ADD_DESC"] =
     "Filename (with extension) of an icon image file you've placed in this addon's Images folder yourself. Confirm to make it selectable in the icon picker."
@@ -196,8 +203,9 @@ L["PPN_FONT_MORPHEUS"] = "Morpheus"
 L["PPN_FONT_NIMROD"] = "Nimrod MT"
 L["PPN_FONT_SKURRI"] = "Skurri"
 L["PPN_FONT_ARIAL"] = "Arial Narrow"
+L["PPN_SETTINGS_FONTS"] = "Fonts"
 L["PPN_SETTINGS_FONTS_DESC"] =
-    "\nAdd your own fonts. Place a .ttf or .otf file in this addon's Fonts folder, restart the game, then type its filename below to make it selectable in every font dropdown."
+    "Add your own fonts. Place a .ttf or .otf file in this addon's Fonts folder, restart the game, then type its filename below to make it selectable in every font dropdown."
 L["PPN_SETTINGS_FONT_ADD"] = "Add Custom Font"
 L["PPN_SETTINGS_FONT_ADD_DESC"] =
     "Filename (with .ttf or .otf extension) of a font file you've placed in this addon's Fonts folder yourself. Confirm to make it selectable in every font dropdown."

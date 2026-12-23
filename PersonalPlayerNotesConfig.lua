@@ -212,6 +212,7 @@ PersonalPlayerNotes.defaults = {
             -- SoundManifest in every sound dropdown.
             customSounds = {},
             newCustomSound = "", -- Scratch field for the "add sound" input.
+            customSoundSelected = "", -- Selected entry in the custom sounds list.
             last = {},
         },
         -- User-added custom icon filenames (see AddCustomIcon()); files
@@ -220,7 +221,7 @@ PersonalPlayerNotes.defaults = {
         -- icons are a shared resource managed from their own settings panel.
         customIcons = {},
         newCustomIcon = "", -- Scratch field for the "add icon" input.
-        customIconSelected = "", -- Selected entry in the Custom Icons list.
+        customIconSelected = "", -- Selected entry in the custom icons list.
         customFonts = {}, -- Filenames the user placed in Fonts/ (see AddCustomFont()).
         newCustomFont = "", -- Scratch field for the "add font" input.
         customFontSelected = "", -- Selected entry in the custom fonts list.
@@ -326,6 +327,100 @@ local function TooltipFontSorting()
         order[#order + 1] = file
     end
     return order
+end
+
+local function Profile()
+    return PersonalPlayerNotes.db.profile
+end
+
+local function AlertProfile()
+    return PersonalPlayerNotes.db.profile.alert
+end
+
+-- Builds one section of the Custom tab; `kind` is "Font", "Icon" or "Sound".
+local function CustomFilesSection(kind, order, store)
+    local key = kind:upper()
+    local filesField, inputField, selectedField =
+        "custom" .. kind .. "s", "newCustom" .. kind, "custom" .. kind .. "Selected"
+    return {
+        type = "group",
+        inline = true,
+        name = L["PPN_SETTINGS_" .. key .. "S"],
+        order = order,
+        args = {
+            description = {
+                type = "description",
+                order = 0,
+                name = L["PPN_SETTINGS_" .. key .. "S_DESC"],
+            },
+            row1 = {
+                type = "group",
+                inline = true,
+                name = "",
+                order = 1,
+                args = {
+                    [inputField] = {
+                        type = "input",
+                        order = 1,
+                        name = L["PPN_SETTINGS_" .. key .. "_ADD"],
+                        desc = L["PPN_SETTINGS_" .. key .. "_ADD_DESC"],
+                        width = 1.5,
+                        get = function(info)
+                            return store()[inputField]
+                        end,
+                        set = function(info, value)
+                            store()[inputField] = value
+                            PersonalPlayerNotes["AddCustom" .. kind](PersonalPlayerNotes)
+                        end,
+                    },
+                },
+            },
+            row2 = {
+                type = "group",
+                inline = true,
+                name = "",
+                order = 2,
+                args = {
+                    [selectedField] = {
+                        type = "select",
+                        order = 1,
+                        name = L["PPN_SETTINGS_" .. key .. "_SELECT"],
+                        width = 1.5,
+                        values = function()
+                            local choices = {}
+                            for _, file in ipairs(store()[filesField]) do
+                                choices[file] = file
+                            end
+                            return choices
+                        end,
+                        get = function(info)
+                            return store()[selectedField]
+                        end,
+                        set = function(info, value)
+                            store()[selectedField] = value
+                        end,
+                        disabled = function()
+                            return #store()[filesField] == 0
+                        end,
+                    },
+                    ["removeCustom" .. kind] = {
+                        type = "execute",
+                        order = 2,
+                        name = L["PPN_" .. key .. "_REMOVE_CUSTOM"],
+                        desc = L["PPN_" .. key .. "_REMOVE_CUSTOM_DESC"],
+                        width = 0.5,
+                        func = "RemoveCustom" .. kind,
+                        disabled = function()
+                            return not PersonalPlayerNotes["IsCustom" .. kind](
+                                PersonalPlayerNotes,
+                                store()[selectedField]
+                            )
+                        end,
+                    },
+                },
+            },
+        },
+    }
 end
 
 -- https://www.wowace.com/projects/ace3/pages/ace-config-3-0-options-tables
@@ -747,45 +842,6 @@ PersonalPlayerNotes.options = {
                             },
                         },
                     },
-                    row2 = {
-                        type = "group",
-                        inline = true,
-                        name = "",
-                        order = 2,
-                        args = {
-                            newCustomSound = {
-                                type = "input",
-                                order = 1,
-                                name = L["PPN_SETTINGS_ALERT_CUSTOM_SOUND"],
-                                desc = L["PPN_SETTINGS_ALERT_CUSTOM_SOUND_DESC"],
-                                width = 1.5,
-                                get = function(info)
-                                    local sound = PersonalPlayerNotes.db.profile.alert.sound
-                                    if PersonalPlayerNotes:IsCustomSound(sound) then
-                                        return sound
-                                    end
-                                    return PersonalPlayerNotes.db.profile.alert.newCustomSound
-                                end,
-                                set = function(info, value)
-                                    PersonalPlayerNotes.db.profile.alert.newCustomSound = value
-                                    PersonalPlayerNotes:AddCustomSound()
-                                end,
-                            },
-                            removeCustomSound = {
-                                type = "execute",
-                                order = 2,
-                                name = L["PPN_SOUND_REMOVE_CUSTOM"],
-                                desc = L["PPN_SOUND_REMOVE_CUSTOM_DESC"],
-                                width = 0.5,
-                                func = "RemoveCustomSound",
-                                disabled = function()
-                                    return not PersonalPlayerNotes:IsCustomSound(
-                                        PersonalPlayerNotes.db.profile.alert.sound
-                                    )
-                                end,
-                            },
-                        },
-                    },
                     row3 = {
                         type = "group",
                         inline = true,
@@ -913,87 +969,17 @@ PersonalPlayerNotes.options = {
                     },
                 },
             },
-            -- A dedicated panel for managing custom icons (add/remove),
-            -- kept separate from Reasons/Listed Players so those editor
-            -- forms don't get bloated with icon-management widgets - they
-            -- only ever show the "Icon" button that opens OpenIconPicker().
-            icons = {
-                name = L["PPN_SETTINGS_ICONS"],
+            -- The only place where the user's own files are added or removed;
+            -- every other tab and window just selects among them.
+            custom = {
+                name = L["PPN_SETTINGS_CUSTOM"],
                 order = 5,
                 type = "group",
                 inline = false,
-                width = 0.5,
                 args = {
-                    description = {
-                        type = "description",
-                        order = 0,
-                        name = L["PPN_SETTINGS_ICONS_DESC"],
-                    },
-                    row1 = {
-                        type = "group",
-                        inline = true,
-                        name = "",
-                        order = 1,
-                        args = {
-                            newCustomIcon = {
-                                type = "input",
-                                order = 1,
-                                name = L["PPN_SETTINGS_ICON_ADD"],
-                                desc = L["PPN_SETTINGS_ICON_ADD_DESC"],
-                                width = 1.5,
-                                get = function(info)
-                                    return PersonalPlayerNotes.db.profile.newCustomIcon
-                                end,
-                                set = function(info, value)
-                                    PersonalPlayerNotes.db.profile.newCustomIcon = value
-                                    PersonalPlayerNotes:AddCustomIcon()
-                                end,
-                            },
-                        },
-                    },
-                    row2 = {
-                        type = "group",
-                        inline = true,
-                        name = "",
-                        order = 2,
-                        args = {
-                            customIconSelected = {
-                                type = "select",
-                                order = 1,
-                                name = L["PPN_SETTINGS_ICON_SELECT"],
-                                width = 1.5,
-                                values = function()
-                                    local choices = {}
-                                    for _, file in ipairs(PersonalPlayerNotes.db.profile.customIcons) do
-                                        choices[file] = file
-                                    end
-                                    return choices
-                                end,
-                                get = function(info)
-                                    return PersonalPlayerNotes.db.profile.customIconSelected
-                                end,
-                                set = function(info, value)
-                                    PersonalPlayerNotes.db.profile.customIconSelected = value
-                                end,
-                                disabled = function()
-                                    return #PersonalPlayerNotes.db.profile.customIcons == 0
-                                end,
-                            },
-                            removeCustomIcon = {
-                                type = "execute",
-                                order = 2,
-                                name = L["PPN_ICON_REMOVE_CUSTOM"],
-                                desc = L["PPN_ICON_REMOVE_CUSTOM_DESC"],
-                                width = 0.5,
-                                func = "RemoveCustomIcon",
-                                disabled = function()
-                                    return not PersonalPlayerNotes:IsCustomIcon(
-                                        PersonalPlayerNotes.db.profile.customIconSelected
-                                    )
-                                end,
-                            },
-                        },
-                    },
+                    fonts = CustomFilesSection("Font", 1, Profile),
+                    icons = CustomFilesSection("Icon", 2, Profile),
+                    sounds = CustomFilesSection("Sound", 3, AlertProfile),
                 },
             },
             tooltipText = {
@@ -1059,76 +1045,6 @@ PersonalPlayerNotes.options = {
                                 step = 1,
                                 get = "GetFontSetting",
                                 set = "SetFontSetting",
-                            },
-                        },
-                    },
-                    customFontsDescription = {
-                        type = "description",
-                        order = 3,
-                        name = L["PPN_SETTINGS_FONTS_DESC"],
-                    },
-                    row3 = {
-                        type = "group",
-                        inline = true,
-                        name = "",
-                        order = 4,
-                        args = {
-                            newCustomFont = {
-                                type = "input",
-                                order = 1,
-                                name = L["PPN_SETTINGS_FONT_ADD"],
-                                desc = L["PPN_SETTINGS_FONT_ADD_DESC"],
-                                width = 1.5,
-                                get = function(info)
-                                    return PersonalPlayerNotes.db.profile.newCustomFont
-                                end,
-                                set = function(info, value)
-                                    PersonalPlayerNotes.db.profile.newCustomFont = value
-                                    PersonalPlayerNotes:AddCustomFont()
-                                end,
-                            },
-                        },
-                    },
-                    row4 = {
-                        type = "group",
-                        inline = true,
-                        name = "",
-                        order = 5,
-                        args = {
-                            customFontSelected = {
-                                type = "select",
-                                order = 1,
-                                name = L["PPN_SETTINGS_FONT_SELECT"],
-                                width = 1.5,
-                                values = function()
-                                    local choices = {}
-                                    for _, file in ipairs(PersonalPlayerNotes.db.profile.customFonts) do
-                                        choices[file] = file
-                                    end
-                                    return choices
-                                end,
-                                get = function(info)
-                                    return PersonalPlayerNotes.db.profile.customFontSelected
-                                end,
-                                set = function(info, value)
-                                    PersonalPlayerNotes.db.profile.customFontSelected = value
-                                end,
-                                disabled = function()
-                                    return #PersonalPlayerNotes.db.profile.customFonts == 0
-                                end,
-                            },
-                            removeCustomFont = {
-                                type = "execute",
-                                order = 2,
-                                name = L["PPN_FONT_REMOVE_CUSTOM"],
-                                desc = L["PPN_FONT_REMOVE_CUSTOM_DESC"],
-                                width = 0.5,
-                                func = "RemoveCustomFont",
-                                disabled = function()
-                                    return not PersonalPlayerNotes:IsCustomFont(
-                                        PersonalPlayerNotes.db.profile.customFontSelected
-                                    )
-                                end,
                             },
                         },
                     },
@@ -1566,21 +1482,30 @@ function PersonalPlayerNotes:AddCustomSound()
         end
     end
     tinsert(self.db.profile.alert.customSounds, name)
+    self.db.profile.alert.customSoundSelected = name
 end
 
---[[
-    Removes the currently selected global sound (self.db.profile.alert.sound)
-    from the custom sounds list, resetting the selection back to the default
-    sound. A no-op if the current selection isn't a custom sound - see
-    options.Settings.args.alert.args.removeCustomSound.disabled, which
-    disables the button in that case.
-]]
+-- Reasons and players that used the removed sound go back to "Use default".
 function PersonalPlayerNotes:RemoveCustomSound()
-    local sound = self.db.profile.alert.sound
-    for index, file in ipairs(self.db.profile.alert.customSounds) do
-        if file == sound then
-            tremove(self.db.profile.alert.customSounds, index)
-            self.db.profile.alert.sound = self.defaults.profile.alert.sound
+    local profile = self.db.profile
+    local alert = profile.alert
+    local selected = alert.customSoundSelected
+    for index, file in ipairs(alert.customSounds) do
+        if file == selected then
+            tremove(alert.customSounds, index)
+            alert.customSoundSelected = alert.customSounds[#alert.customSounds] or ""
+            if alert.sound == selected then
+                alert.sound = self.defaults.profile.alert.sound
+            end
+            local mirrors = { profile.reason, profile.listedPlayer }
+            for _, entries in ipairs({ profile.reasons, profile.listedPlayers, mirrors }) do
+                for _, entry in ipairs(entries) do
+                    if entry.sound == selected then
+                        entry.sound = nil
+                    end
+                end
+            end
+            NotifyIconOptionsChanged()
             return
         end
     end
@@ -1636,7 +1561,7 @@ end
     Adds the filename currently typed into customIcons.newCustomIcon as a
     new selectable custom icon - it then shows up in the icon picker's grid
     (see CollectAvailableIcons()) as "Interface\AddOns\...\Images\<filename>",
-    and becomes the Custom Icons panel's selected entry - and clears the
+    and becomes the Custom tab's selected icon - and clears the
     input. No-ops for a blank/whitespace-only name, or one already added.
 ]]
 function PersonalPlayerNotes:AddCustomIcon()
@@ -1650,10 +1575,10 @@ function PersonalPlayerNotes:AddCustomIcon()
 end
 
 --[[
-    Removes the Custom Icons panel's currently selected custom icon
+    Removes the Custom tab's currently selected custom icon
     (self.db.profile.customIconSelected), re-selecting the new last entry
     (or blank if the list is now empty). A no-op if nothing is selected -
-    see options.Settings.args.icons.args.row2.args.removeCustomIcon.disabled,
+    see CustomFilesSection(),
     which disables the button in that case. Reasons/Listed Players that
     already had this icon selected keep it - it just stops being
     selectable/re-addable from the picker until re-added here.

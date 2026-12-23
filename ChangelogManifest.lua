@@ -7,4 +7,5 @@ PersonalPlayerNotes.Changelog = "Added Group Finder notes for identifiable playe
 Fixed a context-menu error when the client restricts access to player names or realms as secret values.\
 Fixed Escape not closing the addon's separate Options, Reasons, Listed Players, and icon-picker windows.\
 Added global font type and size options for reasons and descriptions in the unit tooltip, and separate options for player names, reasons, and descriptions in the LFG view.\
-Pick a font type and size for each text, or optionally use your own font by placing a .ttf or .otf file in the addon's Fonts folder."
+Pick a font type and size for each text, or optionally use your own font by placing a .ttf or .otf file in the addon's Fonts folder.\
+Added a Custom tab in Options where you add and remove your own fonts, icons, and sounds, replacing the Custom Icons tab and the custom sound controls under Alert."

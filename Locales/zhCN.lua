@@ -103,22 +103,29 @@ L["PPN_SETTINGS_ALERT_SESSION_ONLY_DESC"] =
 L["PPN_SETTINGS_ALERT_SOUNDS"] = "声音列表"
 L["PPN_SETTINGS_ALERT_SOUNDS_DESC"] =
     "选择全局默认要播放的声音. 分组分类和已关注的玩家可以各自设置自己的声音来覆盖此设置."
-L["PPN_SETTINGS_ALERT_CUSTOM_SOUND"] = "添加自定义声音"
-L["PPN_SETTINGS_ALERT_CUSTOM_SOUND_DESC"] =
-    "输入你自行放入本插件 Sounds 文件夹内的声音文件名(需带 .mp3 或 .ogg 后缀). 确认后即可在任意声音下拉菜单中选择."
 L["PPN_SOUND_TEST"] = "试听"
 L["PPN_SOUND_TEST_DESC"] = "试听此处实际会播放的声音."
-L["PPN_SOUND_REMOVE_CUSTOM"] = "删除"
-L["PPN_SOUND_REMOVE_CUSTOM_DESC"] =
-    "从自定义声音中删除当前选中的声音. 仅在选中了自定义声音时可用."
 L["PPN_SOUND_INHERIT"] = "使用默认"
 L["PPN_SETTINGS_ALERT_DELAY"] = "提示间隔"
 L["PPN_SETTINGS_ALERT_DELAY_DESC"] =
     "设置在为同一玩家播放下一个提示音之前需要等待的时间(秒). 这有助于防止在短时间内重复播放相同的提示音."
 
-L["PPN_SETTINGS_ICONS"] = "自定义图标"
+L["PPN_SETTINGS_CUSTOM"] = "自定义"
+
+L["PPN_SETTINGS_SOUNDS"] = "声音"
+L["PPN_SETTINGS_SOUNDS_DESC"] =
+    "添加你自己的提示音. 将 .mp3 或 .ogg 声音文件放入本插件的 Sounds 文件夹, 重启游戏, 然后在下方输入其文件名, 即可在任意声音下拉菜单中选择它."
+L["PPN_SETTINGS_SOUND_ADD"] = "添加自定义声音"
+L["PPN_SETTINGS_SOUND_ADD_DESC"] =
+    "输入你自行放入本插件 Sounds 文件夹内的声音文件名(需带 .mp3 或 .ogg 后缀). 确认后即可在任意声音下拉菜单中选择."
+L["PPN_SETTINGS_SOUND_SELECT"] = "你的自定义声音"
+L["PPN_SOUND_REMOVE_CUSTOM"] = "删除"
+L["PPN_SOUND_REMOVE_CUSTOM_DESC"] =
+    "从自定义声音列表中删除选中的条目. 使用该声音的提示将恢复为默认声音."
+
+L["PPN_SETTINGS_ICONS"] = "图标"
 L["PPN_SETTINGS_ICONS_DESC"] =
-    "为分组分类和已关注的玩家添加你自己的图标. 将图标图片文件(.blp, .jpg/.jpeg, .png 或 .tga, 尺寸需为2的幂, 例如 32x32 或 64x64)放入本插件的 Images 文件夹, 然后在下方输入其文件名, 即可在图标选择器中选择它."
+    "为分组分类和已关注的玩家添加你自己的图标. 将图标图片文件(.blp, .jpg/.jpeg, .png 或 .tga, 尺寸需为2的幂, 例如 32x32 或 64x64)放入本插件的 Images 文件夹, 重启游戏, 然后在下方输入其文件名, 即可在图标选择器中选择它."
 L["PPN_SETTINGS_ICON_ADD"] = "添加自定义图标"
 L["PPN_SETTINGS_ICON_ADD_DESC"] =
     "输入你自行放入本插件 Images 文件夹内的图标图片文件名(需带扩展名). 确认后即可在图标选择器中选择."
@@ -202,8 +209,9 @@ L["PPN_FONT_MORPHEUS"] = "Morpheus"
 L["PPN_FONT_NIMROD"] = "Nimrod MT"
 L["PPN_FONT_SKURRI"] = "Skurri"
 L["PPN_FONT_ARIAL"] = "Arial Narrow"
+L["PPN_SETTINGS_FONTS"] = "字体"
 L["PPN_SETTINGS_FONTS_DESC"] =
-    "\n添加你自己的字体. 将 .ttf 或 .otf 字体文件放入本插件的 Fonts 文件夹, 重启游戏, 然后在下方输入其文件名, 即可在任意字体下拉菜单中选择它."
+    "添加你自己的字体. 将 .ttf 或 .otf 字体文件放入本插件的 Fonts 文件夹, 重启游戏, 然后在下方输入其文件名, 即可在任意字体下拉菜单中选择它."
 L["PPN_SETTINGS_FONT_ADD"] = "添加自定义字体"
 L["PPN_SETTINGS_FONT_ADD_DESC"] =
     "输入你自行放入本插件 Fonts 文件夹内的字体文件名(需带 .ttf 或 .otf 后缀). 确认后即可在任意字体下拉菜单中选择."

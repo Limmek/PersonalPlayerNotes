@@ -52,6 +52,7 @@ do
     check("defaults.alert.sound starts at default.mp3", profile.alert.sound, "default.mp3")
     check("defaults.alert.customSounds starts empty", #profile.alert.customSounds, 0)
     check("defaults.alert.newCustomSound starts empty", profile.alert.newCustomSound, "")
+    check("defaults.alert.customSoundSelected starts empty", profile.alert.customSoundSelected, "")
     check("SoundManifest has 1 entry", #PersonalPlayerNotes.SoundManifest, 1)
     check("SoundManifest lists default.mp3 first", PersonalPlayerNotes.SoundManifest[1], "default.mp3")
     check("defaults.customIcons starts empty", #profile.customIcons, 0)
@@ -243,14 +244,115 @@ do
         sectionCount = sectionCount + 1
     end
     check("Options retain all six existing and text settings sections", sectionCount, 6)
-    for _, key in ipairs({ "minimap", "contextMenu", "lfgNotes", "tooltipText", "alert", "icons" }) do
+    for _, key in ipairs({ "minimap", "contextMenu", "lfgNotes", "tooltipText", "alert", "custom" }) do
         local section = settings.args[key]
         check("The " .. key .. " section remains an options group", section.type, "group")
         check("The " .. key .. " section is shown as a separate tab", section.inline, false)
     end
     check("Context menu controls retain their existing row layout", settings.args.contextMenu.args.row1.inline, true)
     check("Alert controls retain their existing row layout", settings.args.alert.args.row1.inline, true)
-    check("Icon controls retain their existing row layout", settings.args.icons.args.row1.inline, true)
+end
+
+do
+    local previousAddon = _G.PersonalPlayerNotes
+    local addon = bootstrap.loadAddon()
+    addon.db = { profile = bootstrap.freshProfile(addon), profiles = {} }
+    local options = addon.options
+    local custom = options.Settings.args.custom
+    check("The Custom tab has its own name", custom.name, "PPN_SETTINGS_CUSTOM")
+
+    local locales = {}
+    for _, file in ipairs({ "enUS", "zhCN" }) do
+        local handle = assert(io.open("Locales/" .. file .. ".lua", "rb"))
+        locales[file] = handle:read("*a")
+        handle:close()
+    end
+
+    local function CheckTexts(option, path)
+        for _, field in ipairs({ "name", "desc" }) do
+            local text = option[field]
+            if type(text) == "string" and text ~= "" then
+                for file, content in pairs(locales) do
+                    check(
+                        path .. " " .. field .. " is translated in " .. file,
+                        content:find('L["' .. text .. '"]', 1, true) ~= nil,
+                        true
+                    )
+                end
+            end
+        end
+        for key, child in pairs(option.args or {}) do
+            CheckTexts(child, path .. "." .. key)
+        end
+    end
+    CheckTexts(custom, "custom")
+
+    local function FindCustomControls(option, path)
+        for key, child in pairs(option.args or {}) do
+            if child ~= custom then
+                check(path .. "." .. key .. " does not manage custom files", key:find("[cC]ustom"), nil)
+                FindCustomControls(child, path .. "." .. key)
+            end
+        end
+    end
+    for name, group in pairs(options) do
+        FindCustomControls(group, name)
+    end
+
+    local previousUIParent = _G.UIParent
+    addon.Print = function() end
+    _G.UIParent = {
+        CreateFontString = function()
+            return { SetFont = function() end }
+        end,
+    }
+    local profile = addon.db.profile
+    local previousOrder = 0
+    for _, entry in ipairs({
+        { "fonts", "Font", profile, "mine.ttf" },
+        { "icons", "Icon", profile, "mine.png" },
+        { "sounds", "Sound", profile.alert, "mine.ogg" },
+    }) do
+        local section, kind, store, file = custom.args[entry[1]], entry[2], entry[3], entry[4]
+        check(kind .. " section is shown inside the Custom tab", section.inline, true)
+        check(kind .. " section follows the previous one", section.order > previousOrder, true)
+        previousOrder = section.order
+        local input = section.args.row1.args["newCustom" .. kind]
+        local list = section.args.row2.args["custom" .. kind .. "Selected"]
+        local remove = section.args.row2.args["removeCustom" .. kind]
+        check(kind .. " list is disabled while empty", list.disabled(), true)
+        check(kind .. " cannot be removed while nothing is selected", remove.disabled(), true)
+        input.set({}, file)
+        check(kind .. " input adds the file", store["custom" .. kind .. "s"][1], file)
+        check(kind .. " input is cleared", input.get({}), "")
+        check(kind .. " list offers the file", list.values()[file], file)
+        check(kind .. " list selects the new file", list.get({}), file)
+        check(kind .. " list is enabled", list.disabled(), false)
+        check(kind .. " can be removed", remove.disabled(), false)
+        addon[remove.func](addon)
+        check(kind .. " is removed", #store["custom" .. kind .. "s"], 0)
+        check(kind .. " selection is cleared", list.get({}), "")
+    end
+    _G.UIParent, _G.PersonalPlayerNotes = previousUIParent, previousAddon
+end
+
+do
+    PersonalPlayerNotes.db = freshDb()
+    local profile = PersonalPlayerNotes.db.profile
+    profile.alert.customSounds = { "first.ogg", "second.ogg" }
+    profile.alert.sound = "second.ogg"
+    profile.reasons[1].sound, profile.reason.sound = "first.ogg", "first.ogg"
+    profile.listedPlayers[1].sound, profile.listedPlayer.sound = "first.ogg", "first.ogg"
+    profile.reasons[2] = { id = 2, sound = "second.ogg" }
+    profile.alert.customSoundSelected = "first.ogg"
+    PersonalPlayerNotes:RemoveCustomSound()
+    check("Removing another custom sound keeps the global sound", profile.alert.sound, "second.ogg")
+    check("Removing a custom sound selects the remaining one", profile.alert.customSoundSelected, "second.ogg")
+    check("Reasons using the removed sound inherit again", profile.reasons[1].sound, nil)
+    check("The selected reason inherits again", profile.reason.sound, nil)
+    check("Players using the removed sound inherit again", profile.listedPlayers[1].sound, nil)
+    check("The selected player inherits again", profile.listedPlayer.sound, nil)
+    check("Reasons using another sound are unchanged", profile.reasons[2].sound, "second.ogg")
 end
 
 do

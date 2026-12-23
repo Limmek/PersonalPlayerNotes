@@ -66,11 +66,11 @@ Install through the [CurseForge App](https://www.curseforge.com/download/app) or
 
 ## Options
 
-The Options window (`/ppno`) groups settings into six tabs: **Minimap**, **Context Menu**, **Group Finder**, **Tooltip Text**, **Alert**, and **Custom Icons**. Existing settings and saved values are unchanged.
+The Options window (`/ppno`) groups settings into six tabs: **Minimap**, **Context Menu**, **Group Finder**, **Tooltip Text**, **Alert**, and **Custom**. Existing settings and saved values are unchanged.
 
 Under **Options > Tooltip Text**, choose font types and sizes for reasons and descriptions in the unit tooltip. **Options > Group Finder** has separate font settings for player names, reasons, and descriptions in the LFG view. The unit tooltip's player name remains controlled by Blizzard. Size sliders initially show the default tooltip text size; changing a slider sets a fixed size. These settings apply globally, not per reason or listed player.
 
-The font lists contain the game's own fonts for your client language, plus the included Inter Black (not on Korean and Chinese clients, because it lacks those characters). To use your own, place a `.ttf` or `.otf` file in this addon's `Fonts/` folder, restart the game, and add its filename under **Options > Tooltip Text**. It then appears in every font list, including Group Finder. If a font file cannot be loaded, the text keeps its existing font. Keep a copy of your font files, because an addon manager may remove them when it updates the addon.
+The font lists contain the game's own fonts for your client language, plus the included Inter Black (not on Korean and Chinese clients, because it lacks those characters). To use your own, place a `.ttf` or `.otf` file in this addon's `Fonts/` folder, restart the game, and add its filename under **Options > Custom**. It then appears in every font list, including Group Finder. If a font file cannot be loaded, the text keeps its existing font. Keep a copy of your font files, because an addon manager may remove them when it updates the addon.
 
 Press **Esc** to close the addon's separate windows, including the icon picker.
 
@@ -115,7 +115,7 @@ Player's reason's sound override
 Global alert sound
 ```
 
-Any of the three levels can use one of the built-in sounds, or your own custom `.mp3`/`.ogg` file dropped into this addon's `Sounds/` folder.
+Any of the three levels can use one of the built-in sounds, or your own custom `.mp3`/`.ogg` file: place it in this addon's `Sounds/` folder, restart the game, and add its filename under **Options > Custom**. Removing a custom sound there returns every alert that used it to the default sound.
 
 Built-in sounds are intentionally hardcoded in the addon (starting with `default.mp3`) so standard entries cannot disappear from settings. If more built-in sounds are added in a future release, they are added in code as additional hardcoded entries.
 
@@ -130,7 +130,7 @@ Reasons are reusable categories (e.g. "Met in a dungeon", "Helpful player", "Cra
 
 Listed players can also set their own icon and override the sound of their reason (or the global default) individually — color, icon, and sound are all optional for both reasons and listed players.
 
-You can add your own icons from the general settings by dropping an image file (`.blp`, `.jpg`/`.jpeg`, `.png`, or `.tga`, with power-of-two dimensions e.g. 32x32 or 64x64) into this addon's `Images/` folder and registering its filename — custom icons always appear first in the icon picker, ahead of the game's own icons.
+You can add your own icons under **Options > Custom** by dropping an image file (`.blp`, `.jpg`/`.jpeg`, `.png`, or `.tga`, with power-of-two dimensions e.g. 32x32 or 64x64) into this addon's `Images/` folder, restarting the game, and registering its filename — custom icons always appear first in the icon picker, ahead of the game's own icons.
 
 A reason is entirely optional — a listed player with no reason assigned just shows their note, with no color or alert sound override.
 

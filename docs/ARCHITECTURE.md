@@ -72,7 +72,7 @@ Defaults are `PersonalPlayerNotes.defaults.profile` in `PersonalPlayerNotesConfi
 | `contextMenu` | `{ party, friends, chat }` — where the Add/Edit menu entry appears |
 | `lfgNotes` | Whether Group Finder notes are displayed on the active client; defaults to `true` |
 | `lfgClassColors` | Whether displayed Group Finder player names use class colors; defaults to `true` |
-| `alert` | `{ enabled, delay, sessionOnly, sound, customSounds, newCustomSound, last, centerScreen, fadeIn, hold, fadeOut, screenFlash, messageOffsetX, messageOffsetY }` |
+| `alert` | `{ enabled, delay, sessionOnly, sound, customSounds, newCustomSound, customSoundSelected, last, centerScreen, fadeIn, hold, fadeOut, screenFlash, messageOffsetX, messageOffsetY }` |
 | `customIcons`, `newCustomIcon`, `customIconSelected` | User-added icon filenames and their input/selection state |
 | `customFonts`, `newCustomFont`, `customFontSelected` | User-added font filenames in `Fonts/` and their input/selection state |
 | `reasons` | Array of `{ id, reason, color, alert, sound?, icon? }`; entry 1 is the protected default "None" |
@@ -102,7 +102,7 @@ The alert label uses the top of the Blizzard raid-warning frame when available, 
 
 ## Options and windows
 
-`PersonalPlayerNotes.options` holds four AceConfig tables: `Info` (commands, about, changelog), `Settings` (Minimap, Context Menu, Group Finder, Tooltip Text, Alert, and Custom Icons tabs), `Reasons` and `ListedPlayers`. Settings uses `childGroups = "tab"` with non-inline top-level groups; nested control rows retain their inline layout. Option `get`/`set` handlers are method names on the addon; generic handlers such as `GetAlert`, `GetContextMenu` use `info[#info]` (the option's key) as the profile field name, so a new option needs a defaults entry and an option table entry with the same key.
+`PersonalPlayerNotes.options` holds four AceConfig tables: `Info` (commands, about, changelog), `Settings` (Minimap, Context Menu, Group Finder, Tooltip Text, Alert, and Custom tabs), `Reasons` and `ListedPlayers`. The Custom tab is the only place that adds or removes the user's own fonts, icons and sounds; `CustomFilesSection` builds its three sections. Settings uses `childGroups = "tab"` with non-inline top-level groups; nested control rows retain their inline layout. Option `get`/`set` handlers are method names on the addon; generic handlers such as `GetAlert`, `GetContextMenu` use `info[#info]` (the option's key) as the profile field name, so a new option needs a defaults entry and an option table entry with the same key.
 
 The addon opens `Settings`, `Reasons` and `Listed_Players` in its own AceGUI frames (`AceGUIDefaults`, `OpenDialog`) instead of letting AceConfigDialog create bare frames. Window widths come from `DIALOG_WIDTH_UNITS`. `ResizeDialogToContent` fits ScrollFrame-backed windows to their content; tabbed Options retain the available frame height and use AceConfig's internal scrolling without calling ScrollFrame-only methods on the TabGroup. The size constants were tuned in game; do not change them without testing in a client.
 
