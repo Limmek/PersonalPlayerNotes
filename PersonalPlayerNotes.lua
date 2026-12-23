@@ -67,12 +67,17 @@ local function ApplyTooltipLineFont(tooltip, fontType, fontSize)
             tooltip:HookScript("OnTooltipCleared", function()
                 for line, font in pairs(originals) do
                     line:SetFont(font[1], font[2], font[3])
+                    -- SetFont covers one alphabet; Blizzard's font object covers all of them.
+                    if font.object then
+                        line:SetFontObject(font.object)
+                    end
                     originals[line] = nil
                 end
             end)
         end
         if not originals[fontString] then
-            originals[fontString] = { path, size, flags or "" }
+            local object = type(fontString.GetFontObject) == "function" and fontString:GetFontObject() or nil
+            originals[fontString] = { path, size, flags or "", object = object }
         end
     end
     if type(fontSize) == "number" and fontSize > 0 then

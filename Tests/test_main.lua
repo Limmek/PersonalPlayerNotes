@@ -308,6 +308,52 @@ end
 do
     local addon = freshGameTooltipAddon()
     local profile = addon.db.profile
+    profile.tooltipReasonFont, profile.tooltipDescriptionSize = "arial", 18
+    local family, lines, count, onCleared = {}, {}, 0, nil
+    local tooltip = {
+        NumLines = function()
+            return count
+        end,
+        GetLeftLine = function(_, index)
+            return lines[index]
+        end,
+        HookScript = function(_, _, callback)
+            onCleared = callback
+        end,
+        AddLine = function()
+            count = count + 1
+            lines[count] = lines[count]
+                or {
+                    fontObject = family,
+                    path = "existing.ttf",
+                    GetFont = function(self)
+                        return self.path, 12, ""
+                    end,
+                    GetFontObject = function(self)
+                        return self.fontObject
+                    end,
+                    SetFont = function(self, path)
+                        self.path, self.fontObject = path, nil
+                    end,
+                    SetFontObject = function(self, fontObject)
+                        self.path, self.fontObject = "existing.ttf", fontObject
+                    end,
+                }
+        end,
+    }
+    for round = 1, 2 do
+        count = 0
+        addon:AddPlayerNoteToTooltip(tooltip, profile.listedPlayers[1])
+        check("Round " .. round .. " overrides the reason font", lines[2].path, "Fonts\\ARIALN.TTF")
+        onCleared(tooltip)
+        check("Round " .. round .. " restores the reason line's font family", lines[2].fontObject, family)
+        check("Round " .. round .. " restores the description line's font family", lines[3].fontObject, family)
+    end
+end
+
+do
+    local addon = freshGameTooltipAddon()
+    local profile = addon.db.profile
     profile.customFonts = { "good.ttf", "missing.ttf", "broken.ttf" }
     local fontFolder = "Interface\\AddOns\\PersonalPlayerNotes\\Fonts\\"
     for font, expectedPath in pairs({
